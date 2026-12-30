@@ -37,11 +37,10 @@ Release files are built by GitHub from this source code. Their SHA-256 checksum 
 
 ## How it decides
 
-1. It waits until one process has a window and uses at least 1 GB of memory. That is the game, and it is never closed.
-2. It waits for a pause, 60 seconds by default. Slow PCs get as much time as they need, because the pause starts only after step 1.
-3. If the game is still busy loading, it waits up to 3 more minutes.
-4. It closes only processes that are smaller than 50 MB, have no window and come from the same exe file as the game.
-5. If the game exits within 30 seconds after that, the next pause becomes longer.
+1. **The game** is the largest `TslGame.exe` once it uses at least 300 MB of memory. It is never closed.
+2. **The extra process** is smaller than 50 MB, has no window, comes from the same exe file as the game and keeps the same size for at least 5 seconds. A small process that grows is left alone: it may be the game starting up.
+3. When both are found, the program waits for a pause, 10 seconds by default, and closes the extra process.
+4. If the game exits within a minute after that, the next pause becomes longer.
 
 If there is only one `TslGame.exe`, nothing is closed.
 
@@ -49,8 +48,8 @@ If there is only one `TslGame.exe`, nothing is closed.
 
 | Setting | Default | When to change |
 | --- | --- | --- |
-| Pause after the game has loaded | 60 s | Increase it if the game closes after the cleanup |
-| Game counts as loaded from | 1024 MB | Increase it if the cleanup happens too early |
+| Pause before closing | 10 s | Increase it if the game crashes at start |
+| The game is larger than | 300 MB | Increase it if the wrong process is taken for the game |
 | Extra process is smaller than | 50 MB | Increase it if the extra process is larger on your PC |
 
 Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim`. The program does not use the network.
@@ -64,7 +63,10 @@ We know of no bans for closing this process. TslGameTrim does what you can do by
 A second, small copy of `TslGame.exe`. We don't know why it stays in memory. In the author's experience, the game keeps working normally without it.
 
 **Can the program close the game itself?**
-The rules are written to prevent that: the largest process with a window is never closed. If the game still exits after the cleanup, the program makes the pause longer. You can also set a longer pause yourself.
+The rules are written to prevent that: the largest process is never closed. If the game still exits after the cleanup, the program makes the pause longer. You can also set a longer pause yourself.
+
+**Why does Task Manager show a different size?**
+Task Manager shows only the memory that belongs to the process alone, for example 11.5 MB. The program also counts memory shared with other processes, so the same process is about 31 MB in its log. Compare the settings with the log.
 
 **There is only one `TslGame.exe`. Is something wrong?**
 No. The extra process may appear later, or not at all. A single process is never closed.

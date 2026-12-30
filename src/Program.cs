@@ -80,7 +80,7 @@ namespace TslGameTrim
 
     sealed class TrayApp : ApplicationContext
     {
-        private const int IdleMs = 5000, ActiveMs = 2000;
+        private const int IdleMs = 3000, ActiveMs = 1000;
 
         private readonly Settings settings;
         private readonly Processes processes;
@@ -171,7 +171,7 @@ namespace TslGameTrim
             else if (force) Balloon(Strings.T("nothing"));
 
             SetStatus(paused ? Strings.T("paused") : Strings.T(PhaseKey(d.Phase), d.SecondsLeft));
-            timer.Interval = d.Phase == Phase.NoGame && form == null ? IdleMs : ActiveMs;
+            timer.Interval = d.Phase == Phase.Loading || d.Phase == Phase.Waiting || form != null ? ActiveMs : IdleMs;
         }
 
         private void CloseHelpers(Decision d, double now)

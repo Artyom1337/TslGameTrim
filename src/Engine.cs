@@ -20,9 +20,8 @@ namespace TslGameTrim
     public enum Phase
     {
         NoGame,     // TslGame.exe is not running
-        Loading,    // running, but no process looks like the loaded game yet
+        Loading,    // running, but no process is large enough to be the game yet
         Waiting,    // helper found, the safety pause is running
-        Settling,   // pause is over, but the game is still actively loading data
         Watching,   // game is loaded, no helper process
         Stopped     // too many attempts in this game session
     }
@@ -46,16 +45,15 @@ namespace TslGameTrim
     {
         public const int MaxAttempts = 3;         // per game session
         public const int RetrySec = 30;           // pause between attempts
-        public const int HelperMinAgeSec = 10;    // a helper must stay small this long
-        public const int SettleWindowSec = 20;    // memory must be steady over this window...
-        public const int SettleMaxExtraSec = 180; // ...but do not wait for that longer than this
-        public const int CrashWindowSec = 30;
+        public const int HelperMinAgeSec = 5;     // a helper must keep the same size this long
+        public const int HelperDriftMB = 2;       // changes up to this do not count
+        public const int CrashWindowSec = 60;
         public const int SizeRatio = 10;          // the game must be this much larger than the helper
 
         private const long MB = 1024 * 1024;
 
-        public int DelaySec = 60;
-        public int GameMinMB = 1024;
+        public int DelaySec = 10;
+        public int GameMinMB = 300;
         public int SmallMaxMB = 50;
 
         private ProcInfo tracked;     // the game process
@@ -63,8 +61,9 @@ namespace TslGameTrim
         private int attempts;
         private double nextAttemptAt;
         private double lastCloseAt = double.NegativeInfinity;
-        private readonly Dictionary<string, double> helperSince = new Dictionary<string, double>();
-        private readonly List<KeyValuePair<double, long>> memory = new List<KeyValuePair<double, long>>();
+        private readonly Dictionary<string, Seen> helpersSeen = new Dictionary<string, Seen>();
+
+        private struct Seen { public double Since; public long Size; }
 
         /// <param name="now">Monotonic time in seconds.</param>
         /// <param name="force">"Close now": skip the pauses, keep all the identity checks.</param>
@@ -87,7 +86,7 @@ namespace TslGameTrim
             if (tracked == null)
             {
                 ProcInfo largest = Largest(procs);
-                if (!LooksLoaded(largest))
+                if (!LooksLikeGame(largest))
                 {
                     d.Phase = Phase.Loading;
                     return d;
@@ -99,8 +98,6 @@ namespace TslGameTrim
             ProcInfo main = Find(procs, tracked);
             if (main.Start != 0) tracked = main;
             d.Main = main;
-            memory.Add(new KeyValuePair<double, long>(now, main.Size));
-            while (memory.Count > 1 && memory[1].Key <= now - SettleWindowSec) memory.RemoveAt(0);
 
             List<ProcInfo> helpers = UpdateHelpers(procs, main, now);
             if (helpers.Count == 0)
@@ -111,9 +108,8 @@ namespace TslGameTrim
 
             if (force)
             {
-                // The game must still look loaded at the very moment of closing.
                 d.Phase = Phase.Waiting;
-                if (LooksLoaded(main)) d.ToClose = helpers;
+                d.ToClose = helpers;
                 return d;
             }
 
@@ -125,18 +121,11 @@ namespace TslGameTrim
 
             double left = Math.Max(readyAt + DelaySec, nextAttemptAt) - now;
             foreach (ProcInfo h in helpers)
-                left = Math.Max(left, helperSince[h.Key] + HelperMinAgeSec - now);
+                left = Math.Max(left, helpersSeen[h.Key].Since + HelperMinAgeSec - now);
             if (left > 0)
             {
                 d.Phase = Phase.Waiting;
                 d.SecondsLeft = (int)Math.Ceiling(left);
-                return d;
-            }
-
-            bool waitedEnough = now - readyAt >= DelaySec + SettleMaxExtraSec;
-            if (!LooksLoaded(main) || (!IsSettled(now) && !waitedEnough))
-            {
-                d.Phase = Phase.Settling;
                 return d;
             }
 
@@ -160,21 +149,21 @@ namespace TslGameTrim
             attempts = 0;
             nextAttemptAt = 0;
             lastCloseAt = double.NegativeInfinity;
-            helperSince.Clear();
-            memory.Clear();
+            helpersSeen.Clear();
         }
 
-        private bool LooksLoaded(ProcInfo p)
+        private bool LooksLikeGame(ProcInfo p)
         {
-            return p.HasWindow && p.Size >= GameMinMB * MB;
+            return p.Size >= GameMinMB * MB;
         }
 
         private bool IsHelper(ProcInfo p, ProcInfo main)
         {
             if (p.Pid == main.Pid) return false;
             if (p.HasWindow) return false;
-            if (p.WorkingSet >= SmallMaxMB * MB) return false;
-            if (main.Size < p.WorkingSet * SizeRatio) return false;
+            // Size, not just the working set: a game that is still starting has little of its memory loaded.
+            if (p.Size >= SmallMaxMB * MB) return false;
+            if (main.Size < p.Size * SizeRatio) return false;
             if (p.Path != null && main.Path != null &&
                 !string.Equals(p.Path, main.Path, StringComparison.OrdinalIgnoreCase)) return false;
             return true;
@@ -189,24 +178,19 @@ namespace TslGameTrim
                 if (!IsHelper(p, main)) continue;
                 helpers.Add(p);
                 alive.Add(p.Key);
-                if (!helperSince.ContainsKey(p.Key)) helperSince[p.Key] = now;
+                Seen seen;
+                // The helper does not grow. A process that does may be the game starting up, so start over.
+                if (!helpersSeen.TryGetValue(p.Key, out seen) || Math.Abs(seen.Size - p.Size) > HelperDriftMB * MB)
+                {
+                    seen.Since = now;
+                    seen.Size = p.Size;
+                    helpersSeen[p.Key] = seen;
+                }
             }
             // A process that grew or opened a window starts from zero if it shrinks again.
-            foreach (string key in new List<string>(helperSince.Keys))
-                if (!alive.Contains(key)) helperSince.Remove(key);
+            foreach (string key in new List<string>(helpersSeen.Keys))
+                if (!alive.Contains(key)) helpersSeen.Remove(key);
             return helpers;
-        }
-
-        private bool IsSettled(double now)
-        {
-            if (memory[0].Key > now - SettleWindowSec) return false;
-            long min = long.MaxValue, max = 0;
-            foreach (KeyValuePair<double, long> m in memory)
-            {
-                min = Math.Min(min, m.Value);
-                max = Math.Max(max, m.Value);
-            }
-            return max - min <= max / 10;
         }
 
         private static ProcInfo Largest(IList<ProcInfo> procs)

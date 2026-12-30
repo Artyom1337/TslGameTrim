@@ -58,7 +58,7 @@ namespace TslGameTrim
             smallMax = AddRow("smallmax", ref y);
             language = AddRow("language", ref y);
             Fill(delay, "sec", Settings.DelaySteps, s.DelaySec);
-            Fill(gameMin, "mb", new[] { 512, 1024, 1536, 2048 }, s.GameMinMB);
+            Fill(gameMin, "mb", new[] { 200, 300, 512, 1024 }, s.GameMinMB);
             Fill(smallMax, "mb", new[] { 40, 50, 75, 100 }, s.SmallMaxMB);
             language.Items.AddRange(new object[] { Strings.T("auto"), "English", "Русский" });
             language.SelectedIndex = Array.IndexOf(Strings.Languages, s.Language) + 1;

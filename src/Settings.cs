@@ -7,10 +7,10 @@ namespace TslGameTrim
     /// <summary>Settings and log, both in %LOCALAPPDATA%\TslGameTrim.</summary>
     public sealed class Settings
     {
-        public static readonly int[] DelaySteps = { 30, 60, 120, 180, 300 };
+        public static readonly int[] DelaySteps = { 5, 10, 30, 60, 120, 180, 300 };
 
-        public int DelaySec = 60;
-        public int GameMinMB = 1024;
+        public int DelaySec = 10;
+        public int GameMinMB = 300;
         public int SmallMaxMB = 50;
         public bool Notify = true;
         public bool Log = true;
@@ -32,8 +32,8 @@ namespace TslGameTrim
                 string v = line.Substring(eq + 1).Trim();
                 switch (line.Substring(0, eq).Trim().ToLowerInvariant())
                 {
-                    case "delaysec": DelaySec = Number(v, DelaySec, 10, 900); break;
-                    case "gameminmb": GameMinMB = Number(v, GameMinMB, 256, 8192); break;
+                    case "pausesec": DelaySec = Number(v, DelaySec, 5, 900); break;
+                    case "gamefrommb": GameMinMB = Number(v, GameMinMB, 200, 8192); break;
                     case "smallmaxmb": SmallMaxMB = Number(v, SmallMaxMB, 10, 200); break;
                     case "notify": Notify = v != "0"; break;
                     case "log": Log = v != "0"; break;
@@ -46,8 +46,8 @@ namespace TslGameTrim
         {
             Directory.CreateDirectory(Dir);
             File.WriteAllLines(FilePath, new string[] {
-                "DelaySec=" + DelaySec,
-                "GameMinMB=" + GameMinMB,
+                "PauseSec=" + DelaySec,
+                "GameFromMB=" + GameMinMB,
                 "SmallMaxMB=" + SmallMaxMB,
                 "Notify=" + (Notify ? 1 : 0),
                 "Log=" + (Log ? 1 : 0),

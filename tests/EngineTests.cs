@@ -50,22 +50,29 @@ static class EngineTests
 
         c.Clear();
         double at = Run(new Engine(), 0, 600, t => new[] { P(1, 31, false), P(2, 3000, true) }, c);
-        Check("helper is closed after the pause, game is not", at == 60 && c.Count == 1 && c[0] == 1);
+        Check("helper is closed after the pause, game is not", at == 10 && c.Count == 1 && c[0] == 1);
 
-        // Slow PC: 1 GB is reached only at t = 200.
+        // Numbers from a real launch: the game has no window yet and only part of its memory is loaded.
         c.Clear();
-        at = Run(new Engine(), 0, 900, t => new[] { P(1, 31, false), P(2, t < 200 ? 300 : 3000, true) }, c);
-        Check("slow PC: pause counts from the loaded game", at >= 260 && c.Count == 1 && c[0] == 1);
+        at = Run(new Engine(), 0, 600, t => {
+            ProcInfo g = P(2, 53, false); g.PrivateBytes = 343 * MB;
+            ProcInfo h = P(1, 31, false); h.PrivateBytes = 23 * MB;
+            return new[] { h, g };
+        }, c);
+        Check("game is recognized while it is still starting", at == 10 && c.Count == 1 && c[0] == 1);
 
-        Check("loaded process without a window is not the game yet",
-            Run(new Engine(), 0, 600, t => new[] { P(1, 31, false), P(2, 3000, false) }, c) < 0);
+        // Slow PC: the game becomes large enough only at t = 200.
+        c.Clear();
+        at = Run(new Engine(), 0, 900, t => new[] { P(1, 31, false), P(2, t < 200 ? 150 : 400, false) }, c);
+        Check("slow PC: pause counts from the recognized game", at == 210 && c.Count == 1 && c[0] == 1);
 
-        // Memory keeps growing by 60 MB/s until t = 100.
-        at = Run(new Engine(), 0, 600, t => new[] { P(1, 31, false), P(2, 1100 + (int)Math.Min(t, 100) * 60, true) }, c);
-        Check("waits while the game is still loading", at > 100 && at < 130);
+        Check("growing process is not a helper",
+            Run(new Engine(), 0, 18, t => new[] { P(1, 10 + (int)t * 2, false), P(2, 3000, true) }, c) < 0);
+        at = Run(new Engine(), 0, 600, t => new[] { P(1, t < 20 ? 10 + (int)t : 31, false), P(2, 3000, true) }, c);
+        Check("process is closed once it stops growing", at >= 24 && at <= 28);
 
-        at = Run(new Engine(), 0, 900, t => new[] { P(1, 31, false), P(2, ((int)t / 2) % 2 == 0 ? 2000 : 4000, true) }, c);
-        Check("does not wait for steady memory forever", at == 60 + Engine.SettleMaxExtraSec);
+        Check("swapped-out large process is not a helper",
+            Run(new Engine(), 0, 600, t => { ProcInfo g = P(1, 20, false); g.PrivateBytes = 500 * MB; return new[] { g, P(2, 6000, true) }; }, c) < 0);
 
         c.Clear();
         Run(new Engine(), 0, 600, t => new[] { P(1, 31, false), P(2, 3000, true), P(3, 32, false) }, c);
@@ -80,7 +87,7 @@ static class EngineTests
 
         c.Clear();
         at = Run(new Engine(), 0, 900, t => t < 300 ? new[] { P(2, 3000, true) } : new[] { P(2, 3000, true), P(5, 31, false) }, c);
-        Check("late helper is closed once it has aged", at == 310 && c[0] == 5);
+        Check("late helper is closed once it has aged", at == 306 && c[0] == 5);
 
         Engine e = new Engine();
         ProcInfo[] both = { P(1, 31, false), P(2, 3000, true) };
@@ -99,25 +106,25 @@ static class EngineTests
         for (double t = at + 2; t < at + 100; t += 2) e.Tick(new[] { P(2, 3000, true) }, t, false);
         Check("normal exit later is not reported", !e.Tick(new ProcInfo[0], at + 100, false).GameExitedAfterClose);
 
-        // Anti-cheat hides the start time of the game from t = 30 on.
+        // Anti-cheat hides the start time of the game from t = 4 on.
         c.Clear();
         at = Run(new Engine(), 0, 600, t => {
             ProcInfo g = P(2, 3000, true);
-            if (t >= 30) { g.Start = 0; g.Path = null; }
+            if (t >= 4) { g.Start = 0; g.Path = null; }
             return new[] { P(1, 31, false), g };
         }, c);
-        Check("hidden start time does not look like a restart", at == 60 && c.Count == 1 && c[0] == 1);
+        Check("hidden start time does not look like a restart", at == 10 && c.Count == 1 && c[0] == 1);
 
         at = Run(new Engine(), 0, 600, t => {
             ProcInfo g = P(2, 3000, true);
-            g.Start = t < 40 ? 2 : 99;
+            g.Start = t < 6 ? 2 : 99;
             return new[] { P(1, 31, false), g };
         }, c);
-        Check("restarted game with the same PID starts a new pause", at == 100);
+        Check("restarted game with the same PID starts a new pause", at == 16);
 
         Check("close now skips the pause", new Engine().Tick(both, 0, true).ToClose.Count == 1);
-        Check("close now does nothing while loading",
-            new Engine().Tick(new[] { P(1, 31, false), P(2, 300, true) }, 0, true).ToClose.Count == 0);
+        Check("close now does nothing while the game is starting",
+            new Engine().Tick(new[] { P(1, 31, false), P(2, 150, true) }, 0, true).ToClose.Count == 0);
 
         string dir = Path.Combine(Path.GetTempPath(), "TslGameTrimTest" + Guid.NewGuid().ToString("N"));
         Settings s = new Settings(dir);
@@ -125,9 +132,9 @@ static class EngineTests
         Settings r = new Settings(dir); r.Load();
         Check("settings survive a restart", r.DelaySec == 180 && r.Language == "ru" && !r.Notify && r.Log);
         Check("pause grows step by step", r.IncreaseDelay() && r.DelaySec == 300 && !r.IncreaseDelay());
-        File.WriteAllText(Path.Combine(dir, "settings.ini"), "DelaySec=-5\nGameMinMB=abc\njunk");
+        File.WriteAllText(Path.Combine(dir, "settings.ini"), "PauseSec=-5\nGameFromMB=abc\njunk");
         r = new Settings(dir); r.Load();
-        Check("broken settings are safe", r.DelaySec == 10 && r.GameMinMB == 1024);
+        Check("broken settings are safe", r.DelaySec == 5 && r.GameMinMB == 300);
         Directory.Delete(dir, true);
 
         Console.WriteLine(passed + " passed, " + failed + " failed");
