@@ -15,8 +15,10 @@ set "LANGS="
 for %%f in (src\lang\*.txt) do set "LANGS=!LANGS! /resource:%%f,lang.%%~nxf"
 set "FLAGS="
 for %%f in (assets\flags\*.png) do set "FLAGS=!FLAGS! /resource:%%f,flag.%%~nxf"
+set "CATS="
+for %%f in (assets\cats\*.png) do set "CATS=!CATS! /resource:%%f,cat.%%~nxf"
 set "WPF=/lib:%NET%\WPF /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:WindowsFormsIntegration.dll /r:System.Xaml.dll"
-set "APP=/nologo /codepage:65001 /optimize+ /target:winexe /platform:anycpu %WPF% /win32icon:assets\icon.ico /resource:assets\icon.ico,icon.ico /resource:assets\logo.png,logo.png /resource:assets\scene.jpg,scene.jpg /resource:assets\cat.png,cat.png /resource:src\ui\MainWindow.xaml,MainWindow.xaml%LANGS%%FLAGS%"
+set "APP=/nologo /codepage:65001 /optimize+ /target:winexe /platform:anycpu %WPF% /win32icon:assets\icon.ico /resource:assets\icon.ico,icon.ico /resource:assets\logo.png,logo.png /resource:assets\scene.jpg,scene.jpg /resource:src\ui\MainWindow.xaml,MainWindow.xaml%LANGS%%FLAGS%%CATS%"
 
 if /i "%~1"=="test" (
     "%CSC%" /nologo /codepage:65001 /out:build\tests.exe%LANGS% tests\EngineTests.cs src\Engine.cs src\Settings.cs src\Strings.cs src\AppInfo.cs src\Updater.cs src\GameLauncher.cs src\Installer.cs || exit /b 1

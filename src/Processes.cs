@@ -47,6 +47,20 @@ namespace TslGameTrim
             return list;
         }
 
+        /// <summary>Asks the windows of a process to close, like the cross in the corner. False if there are none.</summary>
+        public bool AskToClose(ProcInfo target)
+        {
+            bool asked = false;
+            EnumWindows(delegate(IntPtr w, IntPtr l)
+            {
+                int pid;
+                GetWindowThreadProcessId(w, out pid);
+                if (pid == target.Pid && IsWindowVisible(w)) asked |= PostMessage(w, CloseMessage, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }, IntPtr.Zero);
+            return asked;
+        }
+
         /// <summary>Returns null on success, otherwise the error text.</summary>
         public string Close(ProcInfo target)
         {
@@ -97,6 +111,7 @@ namespace TslGameTrim
         }
 
         private const uint Terminate = 0x0001, QueryLimited = 0x1000, Synchronize = 0x00100000;
+        private const uint CloseMessage = 0x0010;
         private delegate bool EnumProc(IntPtr w, IntPtr l);
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -113,6 +128,8 @@ namespace TslGameTrim
         private static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder sb, ref int n);
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumProc cb, IntPtr l);
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr w);
         [DllImport("user32.dll")]

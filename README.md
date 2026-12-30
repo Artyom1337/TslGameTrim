@@ -23,9 +23,10 @@ A small free Windows program for PUBG: BATTLEGROUNDS. After the game starts, a s
 ## Features
 
 - **Works by itself.** Finds the extra process and closes it about 10 seconds after launch. No more Task Manager.
-- **Careful.** Never closes the game itself, and closes nothing if there is any doubt.
-- **Launch button** for PUBG from Steam or Epic Games.
-- **Light.** One file of about 0.6 MB, nothing else to install. Next to the clock it takes about 30 MB of memory and almost no CPU.
+- **Careful.** Never closes the game by itself, and closes nothing if there is any doubt.
+- **Launch and close buttons** for the game. Works with Steam and Epic Games.
+- **Ready-made modes** for the case when the usual settings do not suit your PC.
+- **Light.** One file of about 0.7 MB, nothing else to install. While you play it takes less than 10 MB of memory in Task Manager, checks processes once in 10 seconds and does not use the graphics card.
 - **Updates** with one click, only when you agree.
 - **13 languages:** English, Русский, Українська, Español, Português (Brasil), Deutsch, Français, Polski, Türkçe, 한국어, 简体中文, 日本語, Tiếng Việt.
 - **Open source.** Read the code or build the program yourself.
@@ -40,24 +41,40 @@ The effect depends on the PC: the program may help you, or it may change nothing
 
 ## Install
 
-1. Download `TslGameTrim.exe` from the [latest release](../../releases/latest).
-2. Run it and allow administrator rights. They are used to close the process and to set up autostart.
-3. On the home page press **Turn on autostart**, so that the program starts with Windows.
+**[Download TslGameTrim.exe](../../releases/latest/download/TslGameTrim.exe)** and open it. That is all: one file, nothing to unpack.
 
-You can close the window: the program stays next to the clock. Requires Windows 10 or 11.
+Windows may ask you three questions on the way:
 
-### Windows shows a SmartScreen warning
+1. **The browser** says the file is rarely downloaded. Choose **Keep**.
+2. **A blue window "Windows protected your PC"**. Press **More info**, then **Run anyway**. It appears because the program has no paid digital signature.
+3. **"Do you want to allow this app to make changes?"** Press **Yes**. You do not need to choose "Run as administrator" yourself.
 
-The exe has no paid digital signature, so Windows may warn you. You can:
+Then the program greets you. Leave both switches on and press **Done**:
 
-- press **More info**, then **Run anyway**;
-- or build the program yourself: download the source code, unpack it and run `build.bat`. It uses the C# compiler that is already part of Windows, and the result appears in the `build` folder.
+<p align="center">
+  <img src="docs/welcome-en.png" width="820" alt="First start: start with Windows and create a desktop shortcut">
+</p>
+
+Now just play. You can close the window: the program waits next to the clock. The downloaded file is no longer needed. Requires Windows 10 or 11.
+
+### If something goes wrong
+
+| What happens | What to do |
+| --- | --- |
+| The game crashes or does not start | Settings → Mode → **Careful**. The program will wait 2 minutes for the game to load |
+| The extra process is not found | Settings → Mode → **Wide search** |
+| Still no luck | Press **Pause** and start the game. If the error remains, the cause is not this program |
+| Nothing helps | [Tell us](../../issues) and attach the log: About → Log |
+
+### Do not trust a stranger's exe?
+
+Build the program yourself: download the source code, unpack it and run `build.bat`. It uses the C# compiler that is already part of Windows, and the result appears in the `build` folder.
 
 Release files are built by GitHub from this source code. Their SHA-256 checksum is in `SHA256SUMS.txt`.
 
 ## How it decides
 
-1. **The game** is the largest `TslGame.exe` once it uses at least 300 MB of memory. It is never closed.
+1. **The game** is the largest `TslGame.exe` once it uses at least 300 MB of memory. The program never closes it by itself, only when you press **Close game** and confirm.
 2. **The extra process** is smaller than 50 MB, has no window, comes from the same exe file as the game and keeps the same size for at least 5 seconds. A small process that grows is left alone: it may be the game starting up.
 3. When both are found, the program waits for a pause, 10 seconds by default, and closes the extra process.
 4. If the game exits within a minute after that, the next pause becomes longer.
@@ -72,12 +89,13 @@ If there is only one `TslGame.exe`, nothing is closed.
 
 | Setting | Default | When to change |
 | --- | --- | --- |
+| Mode | Normal | See the table above. A mode sets the three numbers below |
 | Pause before closing | 10 s | Increase it if the game crashes at start |
 | The game is larger than | 300 MB | Increase it if the wrong process is taken for the game |
 | The extra process is smaller than | 50 MB | Increase it if the extra process is larger on your PC |
 | Check for new versions | At startup | Once a week, once a month or never |
 
-There are also autostart, a desktop shortcut, notifications and the window scale. The language is chosen at the top of the window. Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim\`.
+There are also autostart, a desktop shortcut, notifications, the language and the window scale. Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim\`.
 
 **Network.** The program connects only to GitHub: to find out the latest version and to download it when you press **Update**. It collects nothing about you. You can turn the check off.
 
@@ -93,7 +111,7 @@ Windows itself ends the process, just as it does for Task Manager. But anti-chea
 A second, small copy of `TslGame.exe`. We don't know why it stays in memory. In the author's experience, the game keeps working normally without it.
 
 **Can the program close the game itself?**
-The rules are written to prevent that: the largest process is never closed. If the game still exits after the cleanup, the program makes the pause longer. You can also set a longer pause yourself.
+The rules are written to prevent that: the largest process is closed only by your own click. If the game still exits after the cleanup, the program makes the pause longer. You can also set a longer pause yourself.
 
 **Why does Task Manager show a different size?**
 Task Manager shows only the memory that belongs to the process alone, for example 11.5 MB. The program also counts memory shared with other processes, so the same process is about 31 MB in its log. Compare the settings with the log.
@@ -127,7 +145,7 @@ Found a problem? [Open an issue](../../issues) and attach the log.
 
 ## Support
 
-<a href="https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1"><img src="docs/cat.gif" width="90" align="left" alt="A ginger cat licking its lips"></a>
+<a href="https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1"><img src="docs/cat.gif" width="90" align="left" alt="A ginger cat licks its lips, sleeps, plays and washes"></a>
 
 The program is free and will stay free. If it helped you, you can [feed my cat](https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1) or put a star on this page.
 <br clear="left">

@@ -26,6 +26,19 @@ namespace TslGameTrim
         public string LastCheck = "";
         public string SkipVersion = "";     // the user does not want this one
 
+        public bool Welcomed;               // the first-start window has been answered
+
+        /// <summary>Ready-made settings: pause, size of the game, size of the extra process.</summary>
+        private static readonly int[][] Modes = { new[] { 10, 300, 50 }, new[] { 120, 1024, 50 }, new[] { 10, 300, 100 } };
+        public const int Normal = 0, Careful = 1, Wide = 2;
+
+        /// <summary>The ready-made mode in use, or -1 if the numbers were chosen by hand.</summary>
+        public int Mode
+        {
+            get { return Array.FindIndex(Modes, delegate(int[] m) { return m[0] == DelaySec && m[1] == GameMinMB && m[2] == SmallMaxMB; }); }
+            set { DelaySec = Modes[value][0]; GameMinMB = Modes[value][1]; SmallMaxMB = Modes[value][2]; }
+        }
+
         public readonly string Dir;
         public string LogPath { get { return Path.Combine(Dir, "TslGameTrim.log"); } }
         private string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
@@ -54,6 +67,7 @@ namespace TslGameTrim
                     case "updatedays": UpdateDays = Number(v, UpdateDays, AtStart, 365); break;
                     case "lastcheck": LastCheck = v; break;
                     case "skipversion": SkipVersion = v; break;
+                    case "welcomed": Welcomed = v == "1"; break;
                 }
             }
         }
@@ -73,7 +87,8 @@ namespace TslGameTrim
                 "ScalePercent=" + ScalePercent,
                 "UpdateDays=" + UpdateDays,
                 "LastCheck=" + LastCheck,
-                "SkipVersion=" + SkipVersion
+                "SkipVersion=" + SkipVersion,
+                "Welcomed=" + (Welcomed ? 1 : 0)
             });
         }
 

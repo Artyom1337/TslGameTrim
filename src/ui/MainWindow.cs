@@ -18,6 +18,7 @@ namespace TslGameTrim
         public int SecondsLeft;
         public bool Paused;
         public bool ClosedInThisGame;
+        public bool Crashed;            // the last game exited right after the cleanup
         public ProcInfo Main;
         public List<ProcInfo> Helpers = new List<ProcInfo>();
     }
@@ -41,6 +42,8 @@ namespace TslGameTrim
         public event Action SettingsChanged;
         public event Action CloseNowClicked;
         public event Action LaunchClicked;
+        public event Action StopGameConfirmed;
+        public event Action CrashAnswered;
         public event Action CheckUpdateClicked;
         public event Action InstallUpdateClicked;
         public event Action SkipUpdateClicked;
@@ -57,7 +60,7 @@ namespace TslGameTrim
                 window.Icon = BitmapFrame.Create(icon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             window.Resources["Logo"] = LoadImage(me, "logo.png");
             window.Resources["Scene"] = LoadImage(me, "scene.jpg");
-            cat = new CatAnimation((BitmapSource)LoadImage(me, "cat.png"), Find<Image>("Cat"), window);
+            cat = new CatAnimation(delegate(string name) { return (BitmapSource)LoadImage(me, name); }, Find<Image>("Cat"), window);
             baseWidth = window.Width;
             baseHeight = window.Height;
             ApplyScale();
@@ -72,10 +75,9 @@ namespace TslGameTrim
             Toggle("Autostart").IsChecked = autostart;
             Toggle("Shortcut").IsChecked = Installer.HasShortcut;
             Toggle("Notify").IsChecked = s.Notify;
+            Toggle("HomeNotify").IsChecked = s.Notify;
             Toggle("KeepLog").IsChecked = s.Log;
-            Fill("Delay", Settings.DelaySteps, s.DelaySec);
-            Fill("GameMin", new[] { 200, 300, 512, 1024 }, s.GameMinMB);
-            Fill("SmallMax", new[] { 40, 50, 75, 100 }, s.SmallMaxMB);
+            FillNumbers();
             Fill("Scale", new[] { 90, 100, 115, 130, 150 }, s.ScalePercent);
             foreach (string code in Strings.Languages)
                 if (me.GetManifestResourceInfo("flag." + code + ".png") != null) flags[code] = LoadImage(me, "flag." + code + ".png");
@@ -84,17 +86,29 @@ namespace TslGameTrim
 
             OnToggle("Autostart", delegate(bool on) { SetAutostart(on); });
             OnToggle("Shortcut", delegate(bool on) { SetShortcut(on); });
-            OnToggle("Notify", delegate(bool on) { settings.Notify = on; Save(); });
+            OnToggle("Notify", delegate(bool on) { SetNotify(on); });
+            OnToggle("HomeNotify", delegate(bool on) { SetNotify(on); });
             OnToggle("KeepLog", delegate(bool on) { settings.Log = on; Save(); });
-            OnPick("Delay", delegate(int v) { settings.DelaySec = v; });
-            OnPick("GameMin", delegate(int v) { settings.GameMinMB = v; });
-            OnPick("SmallMax", delegate(int v) { settings.SmallMaxMB = v; });
+            OnPick("Delay", delegate(int v) { settings.DelaySec = v; FillModes(); });
+            OnPick("GameMin", delegate(int v) { settings.GameMinMB = v; FillModes(); });
+            OnPick("SmallMax", delegate(int v) { settings.SmallMaxMB = v; FillModes(); });
+            OnPick("Mode", delegate(int v) { settings.Mode = v; FillNumbers(); });
             OnPick("Scale", delegate(int v) { settings.ScalePercent = v; ApplyScale(); });
             OnPick("UpdateDays", delegate(int v) { settings.UpdateDays = v; });
             Find<ComboBox>("Language").SelectionChanged += delegate { LanguagePicked(); };
 
             OnClick("CloseNow", delegate { if (CloseNowClicked != null) CloseNowClicked(); });
             OnClick("Brand", delegate { GoTo("Home"); });
+            OnClick("AddShortcut", delegate
+            {
+                SetShortcut(true);
+                if (Installer.HasShortcut) ShowMessage(Strings.T("shortcut.done"));
+            });
+            OnClick("StopGame", delegate { ShowDialog("StopDialog", "StopNo"); });
+            OnClick("StopNo", delegate { HideDialogs(); });
+            OnClick("StopYes", delegate { HideDialogs(); if (StopGameConfirmed != null) StopGameConfirmed(); });
+            OnClick("CrashCareful", delegate { UseCarefulMode(); });
+            OnClick("WelcomeDone", delegate { FinishWelcome(); });
             OnClick("Launch", delegate { if (LaunchClicked != null) LaunchClicked(); });
             OnClick("UpdateCheck", delegate { if (CheckUpdateClicked != null) CheckUpdateClicked(); });
             OnClick("UpdateInstall", delegate { if (InstallUpdateClicked != null) InstallUpdateClicked(); });
@@ -113,14 +127,12 @@ namespace TslGameTrim
             OnClick("MinimizeButton", delegate { window.WindowState = WindowState.Minimized; });
             OnClick("CloseButton", delegate { window.Close(); });
 
-            OnClick("RemoveButton", delegate { ShowRemoveDialog(true); });
-            OnClick("RemoveNo", delegate { ShowRemoveDialog(false); });
-            OnClick("RemoveYes", delegate { ShowRemoveDialog(false); if (RemoveConfirmed != null) RemoveConfirmed(); });
+            OnClick("RemoveButton", delegate { ShowDialog("RemoveDialog", "RemoveNo"); });
+            OnClick("RemoveNo", delegate { HideDialogs(); });
+            OnClick("RemoveYes", delegate { HideDialogs(); if (RemoveConfirmed != null) RemoveConfirmed(); });
             window.PreviewKeyDown += delegate(object o, System.Windows.Input.KeyEventArgs e)
             {
-                if (e.Key != System.Windows.Input.Key.Escape || !DialogOpen) return;
-                ShowRemoveDialog(false);
-                e.Handled = true;
+                if (e.Key == System.Windows.Input.Key.Escape) e.Handled = HideDialogs();
             };
 
             messageTimer.Interval = TimeSpan.FromSeconds(5);
@@ -128,6 +140,8 @@ namespace TslGameTrim
 
             ApplyLanguage();
             GoTo("Home");
+            Show("AddShortcut", !Installer.HasShortcut);
+            if (!s.Welcomed) ShowDialog("WelcomeDialog", "WelcomeDone");
         }
 
         public Window Window { get { return window; } }
@@ -161,9 +175,60 @@ namespace TslGameTrim
         /// <summary>The pause may also be changed by the program itself.</summary>
         public void ShowDelay()
         {
+            FillNumbers();
+            FillModes();
+        }
+
+        private void FillNumbers()
+        {
+            bool before = filling;
             filling = true;
             Fill("Delay", Settings.DelaySteps, settings.DelaySec);
+            Fill("GameMin", new[] { 200, 300, 512, 1024 }, settings.GameMinMB);
+            Fill("SmallMax", new[] { 40, 50, 75, 100 }, settings.SmallMaxMB);
+            filling = before;
+        }
+
+        private void FillModes()
+        {
+            bool before = filling;
+            filling = true;
+            ListBox box = Find<ListBox>("Mode");
+            box.Items.Clear();
+            box.Items.Add(new Choice(Settings.Normal, Strings.T("mode.normal")));
+            box.Items.Add(new Choice(Settings.Careful, Strings.T("mode.careful")));
+            box.Items.Add(new Choice(Settings.Wide, Strings.T("mode.wide")));
+            box.SelectedIndex = settings.Mode;
+            filling = before;
+        }
+
+        private void SetNotify(bool on)
+        {
+            settings.Notify = on;
+            filling = true;
+            Toggle("Notify").IsChecked = on;
+            Toggle("HomeNotify").IsChecked = on;
             filling = false;
+            Save();
+        }
+
+        private void UseCarefulMode()
+        {
+            settings.Mode = Settings.Careful;
+            ShowDelay();
+            Save();
+            if (CrashAnswered != null) CrashAnswered();
+            Show("CrashCard", false);
+            ShowMessage(Strings.T("crash.done"));
+        }
+
+        private void FinishWelcome()
+        {
+            Find<Grid>("WelcomeDialog").Visibility = Visibility.Collapsed;
+            settings.Welcomed = true;
+            Save();
+            if (Toggle("WelcomeShortcut").IsChecked == true) SetShortcut(true);
+            if (Toggle("WelcomeAutostart").IsChecked == true) SetAutostart(true);
         }
 
         public void Update(ViewState s)
@@ -180,10 +245,12 @@ namespace TslGameTrim
             foreach (ProcInfo p in s.Helpers) sizes += (sizes == "" ? "" : ", ") + SizeOf(p);
             SetText("HelperValue", helper ? sizes : Strings.T(s.ClosedInThisGame ? "home.closed" : "home.none"));
             Show("Launch", s.Phase == Phase.NoGame);
-            Show("CloseNow", s.Phase != Phase.NoGame);
+            Show("CloseNow", helper);
+            Show("StopGame", s.Main != null);
+            Show("CrashCard", s.Crashed);
+            if (s.Crashed) SetText("CrashText", Strings.T("crash.sub", settings.DelaySec));
             bool counting = s.Phase == Phase.Waiting && !s.Paused && settings.DelaySec > 0;
             Find<ScaleTransform>("CountdownScale").ScaleX = counting ? Math.Min(1.0, (double)s.SecondsLeft / settings.DelaySec) : 0;
-            Find<Button>("CloseNow").IsEnabled = helper;
             Find<Button>("PauseButton").Content = Strings.T(s.Paused ? "resume" : "pause");
             SetText("Total", TotalText());
         }
@@ -256,6 +323,7 @@ namespace TslGameTrim
             ShowUpdate(offered, "");
             filling = true;
             Fill("UpdateDays", new[] { Settings.AtStart, 7, 30, 0 }, settings.UpdateDays);
+            FillModes();
             filling = false;
             Update(state);
             ShowAutostartHint();
@@ -321,6 +389,7 @@ namespace TslGameTrim
             filling = true;
             Toggle("Shortcut").IsChecked = Installer.HasShortcut;
             filling = false;
+            Show("AddShortcut", !Installer.HasShortcut);
         }
 
         private void ShowAutostartHint()
@@ -335,12 +404,19 @@ namespace TslGameTrim
             if (SettingsChanged != null) SettingsChanged();
         }
 
-        private bool DialogOpen { get { return Find<Grid>("RemoveDialog").Visibility == Visibility.Visible; } }
-
-        private void ShowRemoveDialog(bool show)
+        private void ShowDialog(string dialog, string focus)
         {
-            Find<Grid>("RemoveDialog").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            Find<Button>(show ? "RemoveNo" : "RemoveButton").Focus();
+            Show(dialog, true);
+            Find<Button>(focus).Focus();
+        }
+
+        // The first-start window stays until it is answered.
+        private bool HideDialogs()
+        {
+            bool open = Find<Grid>("RemoveDialog").IsVisible || Find<Grid>("StopDialog").IsVisible;
+            Show("RemoveDialog", false);
+            Show("StopDialog", false);
+            return open;
         }
 
         /// <summary>A line of the language list; the template in MainWindow.xaml reads it.</summary>

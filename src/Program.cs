@@ -84,7 +84,8 @@ namespace TslGameTrim
 
     sealed class TrayApp : ApplicationContext
     {
-        private const int IdleMs = 3000, ActiveMs = 1000;
+        private const int IdleMs = 3000, ActiveMs = 1000, CalmMs = 10000;
+        private const int StopWaitSec = 10;     // the game gets this long to close by itself
 
         private readonly Settings settings;
         private readonly Processes processes;
@@ -98,6 +99,11 @@ namespace TslGameTrim
         private int lastCount;
         private bool paused, closedInThisGame, dispatcherHooked;
         private ViewState view = new ViewState();
+        private ProcInfo stopping;          // the user asked to close this game
+        private double stopAt;
+        private int stoppedPid;
+        private bool crashed;               // the game exited right after the cleanup
+        private double closedAt;
         private Release update;             // a newer version, if there is one
         private bool checking, checkedSinceStart;
         private double nextCheckAt = 20;    // seconds since start: let the network connect after the logon
@@ -177,7 +183,10 @@ namespace TslGameTrim
             double now = clock.Elapsed.TotalSeconds;
             List<ProcInfo> procs = processes.Scan();
             Decision d = engine.Tick(procs, now, force);
-            if (d.GameExitedAfterClose) GameExited();
+            if (d.GameExitedAfterClose && stoppedPid == 0) GameExited();
+            if (d.Main != null && d.Main.Pid != stoppedPid) stoppedPid = 0;
+            if (crashed && closedInThisGame && now - closedAt > Engine.CrashWindowSec) crashed = false;
+            ContinueStopping(d, now);
             if (d.Main == null) closedInThisGame = false;
             if (d.Phase != lastPhase || procs.Count != lastCount)
             {
@@ -195,11 +204,14 @@ namespace TslGameTrim
             view.SecondsLeft = d.SecondsLeft;
             view.Paused = paused;
             view.ClosedInThisGame = closedInThisGame;
+            view.Crashed = crashed;
             view.Main = d.Main;
             view.Helpers = d.Helpers;
             ShowState();
             bool active = d.Phase == Phase.Loading || d.Phase == Phase.Waiting || window != null;
-            timer.Interval = active ? ActiveMs : IdleMs;
+            // The game is running and the work is done: look rarely, leave the processor to the game.
+            bool calm = (d.Phase == Phase.Watching || d.Phase == Phase.Stopped) && now - closedAt > Engine.CrashWindowSec;
+            timer.Interval = active ? ActiveMs : calm ? CalmMs : IdleMs;
 
             // Never in the middle of a game.
             if (d.Phase == Phase.NoGame && now >= nextCheckAt)
@@ -288,6 +300,7 @@ namespace TslGameTrim
                 if (error != null) continue;
                 any = true;
                 closedInThisGame = true;
+                closedAt = now;
                 d.Helpers.Remove(p);
                 settings.CountClosed(DateTime.Now);
             }
@@ -296,9 +309,33 @@ namespace TslGameTrim
             if (any) SaveSettings();
         }
 
+        // Only after the user has confirmed it in the window.
+        private void StopGame()
+        {
+            if (view.Main == null) return;
+            stopping = view.Main;
+            stoppedPid = stopping.Pid;
+            bool asked = processes.AskToClose(stopping);
+            stopAt = clock.Elapsed.TotalSeconds + (asked ? StopWaitSec : 0);
+            settings.WriteLog("Closing the game at the user's request: " + Describe(stopping));
+            Tell(Strings.T("game.closing"));
+        }
+
+        private void ContinueStopping(Decision d, double now)
+        {
+            if (stopping == null) return;
+            if (d.Main == null || d.Main.Pid != stopping.Pid) { stopping = null; return; }
+            if (now < stopAt) return;
+            string error = processes.Close(stopping);
+            settings.WriteLog(error == null ? "The game was ended" : "Failed to end the game: " + error);
+            if (error != null) Tell(Strings.T("failed", error));
+            stopping = null;
+        }
+
         private void GameExited()
         {
             settings.WriteLog("The game exited within " + Engine.CrashWindowSec + " s after the cleanup");
+            crashed = true;
             if (!settings.IncreaseDelay()) return;
             engine.DelaySec = settings.DelaySec;
             settings.WriteLog("Pause increased to " + settings.DelaySec + " s");
@@ -347,12 +384,16 @@ namespace TslGameTrim
             if (!dispatcherHooked)
             {
                 dispatcherHooked = true;
+                // Drawing without the graphics card takes a third of the memory and leaves the card to the game.
+                System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException +=
                     delegate(object o, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) { e.Handled = true; Failed(e.Exception); };
             }
             window = new MainWindow(settings, Installer.AutostartEnabled);
             window.SettingsChanged += delegate { ApplySettings(); BuildMenu(); ShowState(); };
             window.CloseNowClicked += delegate { Tick(true); };
+            window.StopGameConfirmed += delegate { StopGame(); };
+            window.CrashAnswered += delegate { crashed = false; };
             window.LaunchClicked += delegate { LaunchGame(); };
             window.CheckUpdateClicked += delegate { CheckForUpdate(true); };
             window.InstallUpdateClicked += delegate { InstallUpdate(); };

@@ -37,6 +37,8 @@ static class EngineTests
         return -1;
     }
 
+    static bool SetMode(Settings s, int mode) { s.Mode = mode; return s.Mode == mode; }
+
     // Every language must have the same keys as English, with the same {0} placeholders.
     static void CheckLanguages()
     {
@@ -192,6 +194,9 @@ static class EngineTests
         Settings r = new Settings(dir); r.Load();
         Check("settings survive a restart", r.DelaySec == 180 && r.Language == "ru" && !r.Notify && r.Log);
         Check("pause grows step by step", r.IncreaseDelay() && r.DelaySec == 300 && !r.IncreaseDelay());
+        Settings m = new Settings(dir);
+        Check("ready-made modes", m.Mode == Settings.Normal && SetMode(m, Settings.Careful) && m.DelaySec == 120 && SetMode(m, Settings.Wide)
+            && m.SmallMaxMB == 100 && SetMode(m, Settings.Normal) && m.DelaySec == 10 && m.IncreaseDelay() && m.Mode == -1);
         File.WriteAllText(Path.Combine(dir, "settings.ini"), "PauseSec=-5\nGameFromMB=abc\njunk");
         r = new Settings(dir); r.Load();
         Check("broken settings are safe", r.DelaySec == 5 && r.GameMinMB == 300);
