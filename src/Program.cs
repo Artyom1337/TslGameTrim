@@ -4,11 +4,14 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.Versioning;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("TslGameTrim")]
 [assembly: AssemblyProduct("TslGameTrim")]
+[assembly: TargetFramework(".NETFramework,Version=v4.6.2")]
 [assembly: AssemblyVersion("0.1.0.0")]
 [assembly: AssemblyFileVersion("0.1.0.0")]
 
@@ -45,7 +48,8 @@ namespace TslGameTrim
             using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, Prefix + "Show"))
             using (EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Prefix + "Quit"))
             {
-                bool owned = Acquire(mutex, 0);
+                bool updated = Array.IndexOf(args, "--updated") >= 0;
+                bool owned = Acquire(mutex, updated ? 15000 : 0);    // the old version is still closing
                 try
                 {
 #if !DEV
@@ -60,7 +64,7 @@ namespace TslGameTrim
                     quit.Reset();
 
                     bool trayOnly = Array.IndexOf(args, "--tray") >= 0;
-                    Application.Run(new TrayApp(settings, new Processes(game), show, quit, !trayOnly));
+                    Application.Run(new TrayApp(settings, new Processes(game), show, quit, !trayOnly, updated));
                 }
                 catch (Exception e)
                 {
@@ -84,81 +88,97 @@ namespace TslGameTrim
 
         private readonly Settings settings;
         private readonly Processes processes;
-        private readonly EventWaitHandle show, quit;
         private readonly Engine engine = new Engine();
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly NotifyIcon tray = new NotifyIcon();
-        private readonly Icon icon;
         private MenuItem statusItem, pauseItem;
-        private SettingsForm form;
+        private MainWindow window;
         private Phase lastPhase = Phase.NoGame;
-        private string statusText = "";
         private int lastCount;
-        private bool paused;
+        private bool paused, closedInThisGame, dispatcherHooked;
+        private ViewState view = new ViewState();
+        private Release update;             // a newer version, if there is one
+        private bool checking, checkedSinceStart;
+        private double nextCheckAt = 20;    // seconds since start: let the network connect after the logon
 
-        public TrayApp(Settings s, Processes p, EventWaitHandle showEvent, EventWaitHandle quitEvent, bool openSettings)
+        public TrayApp(Settings s, Processes p, EventWaitHandle showEvent, EventWaitHandle quitEvent, bool openWindow, bool updated)
         {
             settings = s;
             processes = p;
-            show = showEvent;
-            quit = quitEvent;
-            using (Stream st = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico"))
-                icon = new Icon(st);
             Shell.AllowTaskbarCreated();
-            tray.Icon = new Icon(icon, SystemInformation.SmallIconSize);
-            tray.DoubleClick += delegate { OpenSettings(); };
+            using (Stream st = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico"))
+                tray.Icon = new Icon(st, SystemInformation.SmallIconSize);
+            tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenWindow(); };
+            tray.BalloonTipClicked += delegate { OpenWindow(); };
             BuildMenu();
             tray.Visible = true;
             ApplySettings();
-            settings.WriteLog("Started, version " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+            settings.WriteLog("Started, version " + AppInfo.Version);
+
+            // A failed click must not stop the program from watching the game.
+            Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Failed(e.Exception); };
+
+            // Signals from a second launch of the program.
+            SynchronizationContext ui = new WindowsFormsSynchronizationContext();
+            OnSignal(showEvent, ui, OpenWindow);
+            OnSignal(quitEvent, ui, ExitThread);
 
             timer.Tick += delegate { Tick(false); };
             timer.Interval = ActiveMs;
             timer.Start();
             Tick(false);
-            if (openSettings) OpenSettings();
+            if (openWindow) OpenWindow();
+            if (updated) Tell(Strings.T("update.done", AppInfo.Version));
+        }
+
+        private static void OnSignal(WaitHandle signal, SynchronizationContext ui, Action action)
+        {
+            ThreadPool.RegisterWaitForSingleObject(signal, delegate { ui.Post(delegate { action(); }, null); }, null, Timeout.Infinite, false);
         }
 
         private void BuildMenu()
         {
-            statusItem = new MenuItem(statusText);
-            statusItem.Enabled = false;
-            pauseItem = new MenuItem(Strings.T("pause"), delegate { paused = !paused; Tick(false); });
             ContextMenu old = tray.ContextMenu;
+            statusItem = new MenuItem();
+            statusItem.Enabled = false;
+            pauseItem = new MenuItem(Strings.T("pause"), delegate { TogglePause(); });
+            MenuItem open = new MenuItem(Strings.T("tray.open"), delegate { OpenWindow(); });
+            open.DefaultItem = true;
             tray.ContextMenu = new ContextMenu(new[] {
                 statusItem,
                 new MenuItem("-"),
+                open,
+                new MenuItem(Strings.T("launch"), delegate { LaunchGame(); }),
                 new MenuItem(Strings.T("closenow"), delegate { Tick(true); }),
                 pauseItem,
                 new MenuItem("-"),
-                new MenuItem(Strings.T("settings"), delegate { OpenSettings(); }),
-                new MenuItem(Strings.T("openlog"), delegate { OpenLog(); }),
-                new MenuItem(Strings.T("donate"), delegate { Shell.Open(Strings.T("donateurl")); }),
-                new MenuItem("-"),
-                new MenuItem(Strings.T("exit"), delegate { ExitThread(); })
+                new MenuItem(Strings.T("tray.exit"), delegate { ExitThread(); })
             });
             if (old != null) old.Dispose();
         }
 
         private void ApplySettings()
         {
-            Strings.Use(settings.Language);
             engine.DelaySec = settings.DelaySec;
             engine.GameMinMB = settings.GameMinMB;
             engine.SmallMaxMB = settings.SmallMaxMB;
         }
 
+        private void TogglePause()
+        {
+            paused = !paused;
+            Tick(false);
+        }
+
         private void Tick(bool force)
         {
-            if (quit.WaitOne(0)) { ExitThread(); return; }
-            if (show.WaitOne(0)) OpenSettings();
-
             // While paused the engine still follows the game, it just does not act.
             double now = clock.Elapsed.TotalSeconds;
             List<ProcInfo> procs = processes.Scan();
             Decision d = engine.Tick(procs, now, force);
             if (d.GameExitedAfterClose) GameExited();
+            if (d.Main == null) closedInThisGame = false;
             if (d.Phase != lastPhase || procs.Count != lastCount)
             {
                 settings.WriteLog("State: " + d.Phase);
@@ -168,10 +188,93 @@ namespace TslGameTrim
                 lastPhase = d.Phase;
             }
             if (d.ToClose.Count > 0 && (force || !paused)) CloseHelpers(d, now);
-            else if (force) Balloon(Strings.T("nothing"));
+            else if (force) Tell(Strings.T("nothing"));
 
-            SetStatus(paused ? Strings.T("paused") : Strings.T(PhaseKey(d.Phase), d.SecondsLeft));
-            timer.Interval = d.Phase == Phase.Loading || d.Phase == Phase.Waiting || form != null ? ActiveMs : IdleMs;
+            view = new ViewState();
+            view.Phase = d.Phase;
+            view.SecondsLeft = d.SecondsLeft;
+            view.Paused = paused;
+            view.ClosedInThisGame = closedInThisGame;
+            view.Main = d.Main;
+            view.Helpers = d.Helpers;
+            ShowState();
+            bool active = d.Phase == Phase.Loading || d.Phase == Phase.Waiting || window != null;
+            timer.Interval = active ? ActiveMs : IdleMs;
+
+            // Never in the middle of a game.
+            if (d.Phase == Phase.NoGame && now >= nextCheckAt)
+            {
+                nextCheckAt = now + 1800;
+                Updater.CleanUp();
+                if (settings.IsUpdateCheckDue(DateTime.Now, checkedSinceStart)) CheckForUpdate(false);
+            }
+        }
+
+        private async void CheckForUpdate(bool asked)
+        {
+            if (checking) return;
+            checking = true;
+            if (window != null) window.ShowUpdate(null, Strings.T("update.checking"));
+            string status;
+            try
+            {
+                Release r = await Task.Run(new Func<Release>(Updater.GetLatest));
+                checkedSinceStart = true;
+                settings.LastCheck = Settings.Stamp(DateTime.Now);
+                SaveSettings();
+                bool newer = r != null && r.IsNewerThan(AppInfo.Version);
+                update = newer && (asked || r.Version.ToString() != settings.SkipVersion) ? r : null;
+                status = newer ? Strings.T("update.available", r.Version) : Strings.T("update.latest");
+                if (update != null && !asked && window == null && r.IsImportantFor(AppInfo.Version)) Balloon(status);
+            }
+            catch (Exception e)
+            {
+                settings.WriteLog("Update check: " + e.Message);
+                status = Strings.T("update.failed");
+            }
+            checking = false;
+            if (window != null) window.ShowUpdate(update, status);
+        }
+
+        private async void InstallUpdate()
+        {
+            if (checking || update == null) return;
+            if (update.FileUrl == null) { Shell.Open(update.Page); return; }
+            checking = true;
+            if (window != null) window.ShowUpdate(null, Strings.T("update.loading"));
+            Release r = update;
+            try
+            {
+                byte[] file = await Task.Run(delegate { return Updater.Download(r); });
+                Updater.InstallAndStart(file);
+                settings.WriteLog("Updating to " + r.Version);
+                ExitThread();
+            }
+            catch (Exception e)
+            {
+                settings.WriteLog("Update: " + e);
+                checking = false;
+                if (window != null) window.ShowUpdate(update, Strings.T("update.broken"));
+                Tell(Strings.T("update.broken"));
+            }
+        }
+
+        private void SkipUpdate()
+        {
+            if (update == null) return;
+            settings.SkipVersion = update.Version.ToString();
+            update = null;
+            SaveSettings();
+            if (window != null) window.ShowUpdate(null, "");
+        }
+
+        private void LaunchGame()
+        {
+            string address = GameLauncher.FindGame();
+            if (address == null) { Tell(Strings.T("launch.notfound")); return; }
+            settings.WriteLog("Launching the game");
+            Shell.Open(address);
+            Tell(Strings.T("launch.started"));
         }
 
         private void CloseHelpers(Decision d, double now)
@@ -180,12 +283,17 @@ namespace TslGameTrim
             foreach (ProcInfo p in d.ToClose)
             {
                 string error = processes.Close(p);
-                string info = Describe(p);
-                settings.WriteLog(error == null ? "Closed " + info : "Failed to close " + info + ": " + error);
+                settings.WriteLog(error == null ? "Closed " + Describe(p) : "Failed to close " + Describe(p) + ": " + error);
                 Balloon(error == null ? Strings.T("closed", Mb(p.WorkingSet)) : Strings.T("failed", error));
-                any |= error == null;
+                if (error != null) continue;
+                any = true;
+                closedInThisGame = true;
+                d.Helpers.Remove(p);
+                settings.CountClosed(DateTime.Now);
             }
+            if (d.Helpers.Count == 0) d.Phase = Phase.Watching;
             engine.ReportAttempt(any, now);
+            if (any) SaveSettings();
         }
 
         private void GameExited()
@@ -194,20 +302,32 @@ namespace TslGameTrim
             if (!settings.IncreaseDelay()) return;
             engine.DelaySec = settings.DelaySec;
             settings.WriteLog("Pause increased to " + settings.DelaySec + " s");
-            try { settings.Save(); }
-            catch (Exception e) { settings.WriteLog("Could not save settings: " + e.Message); }
+            SaveSettings();
+            if (window != null) window.ShowDelay();
             Balloon(Strings.T("longer", settings.DelaySec));
         }
 
-        private void SetStatus(string text)
+        private void Failed(Exception e)
         {
-            statusText = text;
+            settings.WriteLog("Error: " + e);
+            Tell(Strings.T("error", e.Message));
+        }
+
+        private void SaveSettings()
+        {
+            try { settings.Save(); }
+            catch (Exception e) { settings.WriteLog("Could not save settings: " + e.Message); }
+        }
+
+        private void ShowState()
+        {
+            string text = Strings.T("tray." + (paused ? "paused" : view.Phase.ToString().ToLowerInvariant()), view.SecondsLeft);
             if (statusItem.Text != text) statusItem.Text = text;
             pauseItem.Checked = paused;
             string tip = "TslGameTrim: " + text;
             if (tip.Length > 63) tip = tip.Substring(0, 63);    // Windows Forms limit
             if (tray.Text != tip) tray.Text = tip;
-            if (form != null) form.ShowStatus(text);
+            if (window != null) window.Update(view);
         }
 
         private void Balloon(string text)
@@ -215,34 +335,46 @@ namespace TslGameTrim
             if (settings.Notify) tray.ShowBalloonTip(4000, "TslGameTrim", text, ToolTipIcon.None);
         }
 
-        private void OpenSettings()
+        // The answer to a click: in the window if it is open, otherwise next to the clock.
+        private void Tell(string text)
         {
-            if (form != null) { form.Activate(); return; }
-            form = new SettingsForm(settings, icon, Installer.AutostartEnabled, SettingsForm.ScreenScale());
-            form.ShowStatus(statusText);
-            form.Saved += delegate { ApplySettings(); BuildMenu(); Tick(false); };
-            form.RemoveRequested += delegate { Remove(); };
-            form.FormClosed += delegate { form = null; };
-            form.Show();
-            form.Activate();
+            if (window != null) window.ShowMessage(text); else tray.ShowBalloonTip(4000, "TslGameTrim", text, ToolTipIcon.None);
+        }
+
+        private void OpenWindow()
+        {
+            if (window != null) { window.Activate(); return; }
+            if (!dispatcherHooked)
+            {
+                dispatcherHooked = true;
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException +=
+                    delegate(object o, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) { e.Handled = true; Failed(e.Exception); };
+            }
+            window = new MainWindow(settings, Installer.AutostartEnabled);
+            window.SettingsChanged += delegate { ApplySettings(); BuildMenu(); ShowState(); };
+            window.CloseNowClicked += delegate { Tick(true); };
+            window.LaunchClicked += delegate { LaunchGame(); };
+            window.CheckUpdateClicked += delegate { CheckForUpdate(true); };
+            window.InstallUpdateClicked += delegate { InstallUpdate(); };
+            window.SkipUpdateClicked += delegate { SkipUpdate(); };
+            window.PauseClicked += delegate { TogglePause(); };
+            window.RemoveConfirmed += delegate { Remove(); };
+            window.Closed += delegate { window = null; Shell.ReleaseMemorySoon(); };
+            window.Update(view);
+            window.ShowUpdate(update, "");
+            window.Show();
         }
 
         private void Remove()
         {
-            if (MessageBox.Show(form, Strings.T("removeask"), "TslGameTrim", MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             try { Installer.Remove(settings); }
             catch (Exception e)
             {
-                MessageBox.Show(form, Strings.T("error", e.Message), "TslGameTrim", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                settings.WriteLog("Remove: " + e.Message);
+                window.ShowMessage(Strings.T("error", e.Message));
                 return;
             }
             ExitThread();
-        }
-
-        private void OpenLog()
-        {
-            if (File.Exists(settings.LogPath)) Shell.Open(settings.LogPath);
         }
 
         // No path in the log: people attach it to bug reports, and a path may contain a user name.
@@ -252,12 +384,12 @@ namespace TslGameTrim
                 (p.HasWindow ? ", window" : ", no window") + (p.Start == 0 || p.Path == null ? ", details hidden" : "");
         }
 
-        private static string PhaseKey(Phase p) { return p.ToString().ToLowerInvariant(); }
         private static long Mb(long bytes) { return bytes / (1024 * 1024); }
 
         protected override void ExitThreadCore()
         {
             timer.Stop();
+            if (window != null) window.Close();
             tray.Visible = false;
             tray.Dispose();
             base.ExitThreadCore();

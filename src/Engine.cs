@@ -31,6 +31,7 @@ namespace TslGameTrim
         public Phase Phase;
         public int SecondsLeft;
         public ProcInfo Main;
+        public List<ProcInfo> Helpers = new List<ProcInfo>();
         public List<ProcInfo> ToClose = new List<ProcInfo>();
         public bool GameExitedAfterClose;   // the game disappeared right after we closed a helper
     }
@@ -100,6 +101,7 @@ namespace TslGameTrim
             d.Main = main;
 
             List<ProcInfo> helpers = UpdateHelpers(procs, main, now);
+            d.Helpers = new List<ProcInfo>(helpers);    // a copy: the caller may change either list
             if (helpers.Count == 0)
             {
                 d.Phase = Phase.Watching;

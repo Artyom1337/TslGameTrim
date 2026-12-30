@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
@@ -19,17 +20,16 @@ namespace TslGameTrim
         private static readonly string InstallDir =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TslGameTrim");
         public static readonly string InstalledExe = Path.Combine(InstallDir, "TslGameTrim.exe");
-        private static readonly string OwnExe = System.Reflection.Assembly.GetExecutingAssembly().Location;
 
         public static bool RunsInstalledCopy
         {
-            get { return string.Equals(OwnExe, InstalledExe, StringComparison.OrdinalIgnoreCase); }
+            get { return string.Equals(AppInfo.OwnExe, InstalledExe, StringComparison.OrdinalIgnoreCase); }
         }
 
         public static bool InstalledCopyDiffers()
         {
             if (RunsInstalledCopy || !File.Exists(InstalledExe)) return false;
-            byte[] a = File.ReadAllBytes(OwnExe), b = File.ReadAllBytes(InstalledExe);
+            byte[] a = File.ReadAllBytes(AppInfo.OwnExe), b = File.ReadAllBytes(InstalledExe);
             if (a.Length != b.Length) return true;
             for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return true;
             return false;
@@ -39,7 +39,7 @@ namespace TslGameTrim
         {
             if (RunsInstalledCopy) return;
             Directory.CreateDirectory(InstallDir);
-            File.Copy(OwnExe, InstalledExe, true);
+            File.Copy(AppInfo.OwnExe, InstalledExe, true);
         }
 
         public static bool AutostartEnabled
@@ -81,14 +81,37 @@ namespace TslGameTrim
                 throw new InvalidOperationException(error.Trim());
         }
 
+        private static string ShortcutFile
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppInfo.Name + ".lnk"); }
+        }
+
+        public static bool HasShortcut { get { return File.Exists(ShortcutFile); } }
+
+        /// <summary>The shortcut points to the copy in Program Files, so the downloaded file can be moved or deleted.</summary>
+        public static void CreateShortcut()
+        {
+            CopyToProgramFiles();
+            Type type = Type.GetTypeFromProgID("WScript.Shell", true);
+            object shell = Activator.CreateInstance(type);
+            object link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { ShortcutFile });
+            link.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { InstalledExe });
+            link.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { InstallDir });
+            link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+        }
+
+        public static void DeleteShortcut() { File.Delete(ShortcutFile); }
+
         /// <summary>Removes everything this program created. The caller must exit right after.</summary>
         public static void Remove(Settings settings)
         {
             DisableAutostart();
+            DeleteShortcut();
             foreach (string f in new[] { "settings.ini", "TslGameTrim.log", "TslGameTrim.log.old" })
                 File.Delete(Path.Combine(settings.Dir, f));
             if (Directory.Exists(settings.Dir) && Directory.GetFileSystemEntries(settings.Dir).Length == 0)
                 Directory.Delete(settings.Dir);
+            File.Delete(InstalledExe + ".old");
             if (!File.Exists(InstalledExe)) return;
 
             // A running exe cannot delete itself, so cmd does it a few seconds later.

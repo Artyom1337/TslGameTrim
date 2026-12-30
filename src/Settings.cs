@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 
@@ -9,12 +10,21 @@ namespace TslGameTrim
     {
         public static readonly int[] DelaySteps = { 5, 10, 30, 60, 120, 180, 300 };
 
+        private const string TimeFormat = "yyyy-MM-dd HH:mm";
+
         public int DelaySec = 10;
         public int GameMinMB = 300;
         public int SmallMaxMB = 50;
         public bool Notify = true;
         public bool Log = true;
-        public string Language = "auto";    // auto, en, ru
+        public string Language = "auto";    // "auto" or a two-letter code
+        public int ClosedTotal;
+        public string LastClosed = "";
+        public int ScalePercent = 100;
+        public const int AtStart = -1;
+        public int UpdateDays = AtStart;    // days between checks, 0 - do not check
+        public string LastCheck = "";
+        public string SkipVersion = "";     // the user does not want this one
 
         public readonly string Dir;
         public string LogPath { get { return Path.Combine(Dir, "TslGameTrim.log"); } }
@@ -37,7 +47,13 @@ namespace TslGameTrim
                     case "smallmaxmb": SmallMaxMB = Number(v, SmallMaxMB, 10, 200); break;
                     case "notify": Notify = v != "0"; break;
                     case "log": Log = v != "0"; break;
-                    case "language": if (v == "en" || v == "ru") Language = v; break;
+                    case "language": if (v.Length == 2) Language = v; break;
+                    case "closedtotal": ClosedTotal = Number(v, 0, 0, int.MaxValue); break;
+                    case "lastclosed": LastClosed = v; break;
+                    case "scalepercent": ScalePercent = Number(v, ScalePercent, 75, 200); break;
+                    case "updatedays": UpdateDays = Number(v, UpdateDays, AtStart, 365); break;
+                    case "lastcheck": LastCheck = v; break;
+                    case "skipversion": SkipVersion = v; break;
                 }
             }
         }
@@ -51,8 +67,35 @@ namespace TslGameTrim
                 "SmallMaxMB=" + SmallMaxMB,
                 "Notify=" + (Notify ? 1 : 0),
                 "Log=" + (Log ? 1 : 0),
-                "Language=" + Language
+                "Language=" + Language,
+                "ClosedTotal=" + ClosedTotal,
+                "LastClosed=" + LastClosed,
+                "ScalePercent=" + ScalePercent,
+                "UpdateDays=" + UpdateDays,
+                "LastCheck=" + LastCheck,
+                "SkipVersion=" + SkipVersion
             });
+        }
+
+        public void CountClosed(DateTime when)
+        {
+            ClosedTotal++;
+            LastClosed = Stamp(when);
+        }
+
+        public static string Stamp(DateTime when) { return when.ToString(TimeFormat, CultureInfo.InvariantCulture); }
+
+        public static bool TryRead(string stamp, out DateTime when)
+        {
+            return DateTime.TryParseExact(stamp, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out when);
+        }
+
+        public bool IsUpdateCheckDue(DateTime now, bool checkedSinceStart)
+        {
+            DateTime last;
+            if (UpdateDays == 0) return false;
+            if (UpdateDays == AtStart) return !checkedSinceStart;
+            return !TryRead(LastCheck, out last) || last > now || now - last >= TimeSpan.FromDays(UpdateDays);
         }
 
         /// <summary>Moves to the next longer pause. Returns false if it is already the longest.</summary>

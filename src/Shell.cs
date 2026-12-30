@@ -26,6 +26,24 @@ namespace TslGameTrim
             ChangeWindowMessageFilter(RegisterWindowMessage("TaskbarCreated"), 1);
         }
 
+        /// <summary>The window needs far more memory than the rest of the program. Give it back once it is closed.</summary>
+        public static void ReleaseMemorySoon()
+        {
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+            t.Interval = 1500;
+            t.Tick += delegate
+            {
+                t.Dispose();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                using (Process me = Process.GetCurrentProcess()) SetProcessWorkingSetSize(me.Handle, new IntPtr(-1), new IntPtr(-1));
+            };
+            t.Start();
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern uint RegisterWindowMessage(string name);
         [DllImport("user32.dll")]

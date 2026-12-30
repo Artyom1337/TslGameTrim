@@ -1,30 +1,49 @@
-# TslGameTrim
+<p align="center">
+  <img src="docs/banner.jpg" alt="TslGameTrim: PUBG optimization" width="100%">
+</p>
 
-**English** | [Русский](README.ru.md)
+<p align="center">
+  <b>English</b> · <a href="README.ru.md">Русский</a>
+</p>
 
-A small free Windows tool for PUBG: BATTLEGROUNDS players. It closes the leftover small `TslGame.exe` process that stays in memory after the game has started.
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Artyom1337/TslGameTrim?label=download&color=23863A" alt="Download"></a>
+  <a href="../../actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Artyom1337/TslGameTrim/build.yml?branch=main" alt="Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Artyom1337/TslGameTrim" alt="License"></a>
+</p>
 
-<img src="docs/settings-en.png" width="480" alt="TslGameTrim settings window">
+# TslGameTrim: PUBG optimization
 
-## Why
+A small free Windows program for PUBG: BATTLEGROUNDS. After the game starts, a second, tiny `TslGame.exe` process stays in memory. For some players, closing it means fewer freezes and a more responsive mouse, even on powerful PCs. TslGameTrim closes it for you every time you play.
 
-Some time after launch, Task Manager may show two or three `TslGame.exe` processes: the game itself, which uses gigabytes of memory, and one or two tiny ones of about 30 MB. For some players, closing the tiny one reduces stutter and makes the mouse more responsive. TslGameTrim does it for you, so you don't have to open Task Manager every time.
+<p align="center">
+  <img src="docs/home-en.png" width="820" alt="Home: the extra process is found and will be closed in 7 seconds">
+</p>
 
-It may help you, or it may change nothing: this depends on the PC. Compare the game with and without it.
+## Features
+
+- **Works by itself.** Finds the extra process and closes it about 10 seconds after launch. No more Task Manager.
+- **Careful.** Never closes the game itself, and closes nothing if there is any doubt.
+- **Launch button** for PUBG from Steam or Epic Games.
+- **Light.** One file of about half a megabyte, nothing else to install. Next to the clock it takes about 30 MB of memory and almost no CPU.
+- **Updates** with one click, only when you agree.
+- **Open source.** Read the code or build the program yourself.
 
 ## Before you use it
 
-TslGameTrim is not affiliated with or approved by KRAFTON. It does not read or change the game's memory or files; it only asks Windows to end the extra process, as Task Manager does. Still, PUBG [warns](https://pubg.com/news/10338) that any third-party program it has not permitted may lead to penalties. No one can promise you that there is no risk. Use it at your own discretion.
+This is an **unofficial** program. It is not affiliated with or approved by KRAFTON or PUBG Studios.
+
+It does not read or change the game's memory or files; it only asks Windows to end the extra process, as Task Manager does. Still, PUBG [warns](https://pubg.com/news/10338) that any third-party program it has not permitted may lead to penalties, so no one can promise you that there is no risk. Use it at your own discretion.
+
+The effect depends on the PC: the program may help you, or it may change nothing. Compare the game with it and without it.
 
 ## Install
 
 1. Download `TslGameTrim.exe` from the [latest release](../../releases/latest).
 2. Run it and allow administrator rights. They are used to close the process and to set up autostart.
-3. Tick **Start with Windows** if you like and press **Save**.
+3. On the home page press **Turn on autostart**, so that the program starts with Windows.
 
-The program lives in the notification area next to the clock. Right-click its icon for "Close now", pause, settings and the log. The game folder does not matter: the process is found by name.
-
-Requires Windows 10 or 11. Nothing else needs to be installed.
+You can close the window: the program stays next to the clock. Requires Windows 10 or 11.
 
 ### Windows shows a SmartScreen warning
 
@@ -46,18 +65,28 @@ If there is only one `TslGame.exe`, nothing is closed.
 
 ## Settings
 
+<p align="center">
+  <img src="docs/settings-en.png" width="820" alt="Settings">
+</p>
+
 | Setting | Default | When to change |
 | --- | --- | --- |
 | Pause before closing | 10 s | Increase it if the game crashes at start |
 | The game is larger than | 300 MB | Increase it if the wrong process is taken for the game |
-| Extra process is smaller than | 50 MB | Increase it if the extra process is larger on your PC |
+| The extra process is smaller than | 50 MB | Increase it if the extra process is larger on your PC |
+| Check for new versions | At startup | Once a week, once a month or never |
 
-Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim`. The program does not use the network.
+There are also autostart, a desktop shortcut, notifications, the language and the window scale. Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim\`.
+
+**Network.** The program connects only to GitHub: to find out the latest version and to download it when you press **Update**. It collects nothing about you. You can turn the check off.
 
 ## Questions and answers
 
 **Can I get banned for this?**
 We know of no bans for closing this process. TslGameTrim does what you can do by hand in Task Manager: it ends the extra `TslGame.exe`. It does not touch anti-cheat processes, the game's files or its memory. But only the developer of the game decides about bans, so we cannot give a guarantee.
+
+**Can the game see it?**
+Windows itself ends the process, just as it does for Task Manager. But anti-cheat can see which programs are running and what they do, and that includes TslGameTrim. The program does not hide.
 
 **What is this extra process?**
 A second, small copy of `TslGame.exe`. We don't know why it stays in memory. In the author's experience, the game keeps working normally without it.
@@ -69,23 +98,17 @@ The rules are written to prevent that: the largest process is never closed. If t
 Task Manager shows only the memory that belongs to the process alone, for example 11.5 MB. The program also counts memory shared with other processes, so the same process is about 31 MB in its log. Compare the settings with the log.
 
 **There is only one `TslGame.exe`. Is something wrong?**
-No. The extra process may appear later, or not at all. A single process is never closed.
+No. The extra process may exit by itself or not appear at all. A single process is never closed.
 
-**Does it work with Steam and Epic Games, and with any game folder?**
-The process is found by name, so the launcher and the folder should not matter. If it does not work for you, please open an issue.
-
-**How do I know that it worked?**
-A notification appears, and the log gets a line that starts with "Closed".
+**Does the game folder matter?**
+No. The process is found by name, on any drive.
 
 **Why does it need administrator rights?**
-To close the process reliably and to start with Windows without asking you every time.
-
-**Does it slow the PC down?**
-It checks the process list every few seconds, uses almost no CPU and takes about 30 MB of memory.
+To close the process reliably and to start with Windows without asking you every time. The game itself is launched without them.
 
 ## Remove
 
-Open the settings and press **Remove program...**. This deletes autostart, settings, the log and the copy in Program Files. The exe you downloaded stays where it is, delete it yourself.
+Open the settings, scroll down and press **Remove...**. This deletes autostart, the shortcut, settings, the log and the copy in Program Files. The exe you downloaded stays where it is, delete it yourself.
 
 ## Development
 
@@ -95,11 +118,18 @@ build.bat test    :: unit tests
 build.bat dev     :: test build without admin rights and a stand-in for the game
 ```
 
-The rules are in [src/Engine.cs](src/Engine.cs), their tests in [tests/EngineTests.cs](tests/EngineTests.cs). Bug reports are welcome; please attach the log.
+The rules are in [src/Engine.cs](src/Engine.cs), their tests in [tests/EngineTests.cs](tests/EngineTests.cs).
+
+**Translations are welcome.** Copy [src/lang/en.txt](src/lang/en.txt) to a file named after the two-letter code of your language and translate the text after `=`. The build picks it up, and `build.bat test` checks that nothing is missing.
+
+Found a problem? [Open an issue](../../issues) and attach the log.
 
 ## Support
 
-The program is free. If it helped you, you can support the author: [USD](https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1?currency=USD) · [EUR](https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1?currency=EUR) · [RUB](https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1?currency=RUB)
+<a href="https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1"><img src="docs/cat.gif" width="90" align="left" alt="A ginger cat licking its lips"></a>
+
+The program is free and will stay free. If it helped you, you can [feed my cat](https://app.lava.top/products/9632184a-2d1f-4216-9f99-16419bec3c95/51a44e8b-2345-4471-9d82-011fc63f6ef1) or put a star on this page.
+<br clear="left">
 
 ## License
 

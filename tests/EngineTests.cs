@@ -37,6 +37,63 @@ static class EngineTests
         return -1;
     }
 
+    // Every language must have the same keys as English, with the same {0} placeholders.
+    static void CheckLanguages()
+    {
+        Dictionary<string, string> en = Read(@"src\lang\en.txt");
+        foreach (string file in Directory.GetFiles(@"src\lang", "*.txt"))
+        {
+            Dictionary<string, string> other = Read(file);
+            List<string> bad = new List<string>();
+            foreach (string key in en.Keys)
+                if (!other.ContainsKey(key) || other[key] == "" || Marks(other[key]) != Marks(en[key])) bad.Add(key);
+            foreach (string key in other.Keys) if (!en.ContainsKey(key)) bad.Add(key);
+            Check("language " + Path.GetFileName(file) + (bad.Count == 0 ? "" : ": " + string.Join(", ", bad.ToArray())), bad.Count == 0);
+        }
+    }
+
+    static void CheckUpdates()
+    {
+        string hash = new string('a', 64);
+        string good = "https://github.com/" + AppInfo.Repository + "/releases/download/v1.3.0/" + AppInfo.ExeName;
+        Release r = Updater.Parse(ReleaseJson("v1.3.0", good, "sha256:" + hash));
+        Check("release is read", r.Version == new Version(1, 3, 0) && r.FileUrl == good && r.Sha256 == hash);
+        Check("release file from another address is refused",
+            Updater.Parse(ReleaseJson("v1.3.0", "https://example.com/" + AppInfo.ExeName, "sha256:" + hash)).FileUrl == null);
+        Check("release file without a checksum is refused", Updater.Parse(ReleaseJson("v1.3.0", good, "")).FileUrl == null);
+        Check("only newer versions count", r.IsNewerThan(new Version(1, 2, 9)) && !r.IsNewerThan(new Version(1, 3, 0)) && !r.IsNewerThan(new Version(1, 10, 0)));
+        Check("small fixes are not important", !r.IsImportantFor(new Version(1, 3, 9)) && r.IsImportantFor(new Version(1, 2, 0)));
+        Check("checksum is compared", Updater.Matches(new byte[0], "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855") && !Updater.Matches(new byte[1], hash));
+
+        Settings s = new Settings("none");
+        DateTime now = new DateTime(2026, 5, 20, 12, 0, 0);
+        bool atStart = s.IsUpdateCheckDue(now, false) && !s.IsUpdateCheckDue(now, true);
+        s.UpdateDays = 7;
+        bool first = s.IsUpdateCheckDue(now, true);
+        s.LastCheck = Settings.Stamp(now.AddDays(-6)); bool early = s.IsUpdateCheckDue(now, false);
+        s.LastCheck = Settings.Stamp(now.AddDays(-7)); bool due = s.IsUpdateCheckDue(now, true);
+        s.UpdateDays = 0;
+        Check("update checks follow the schedule", atStart && first && !early && due && !s.IsUpdateCheckDue(now, false));
+
+        string epic = "{\"DisplayName\":\"PUBG: BATTLEGROUNDS\",\"CatalogNamespace\":\"ab1\",\"CatalogItemId\":\"cd2\",\"AppName\":\"ef3\"}";
+        Check("Epic Games manifest", GameLauncher.EpicAddress(epic) == "com.epicgames.launcher://apps/ab1%3Acd2%3Aef3?action=launch&silent=true");
+        Check("other or odd manifests are ignored", GameLauncher.EpicAddress(epic.Replace("PUBG", "Other")) == null &&
+            GameLauncher.EpicAddress(epic.Replace("ef3", "ef3\\\" /x")) == null);
+    }
+
+    static string ReleaseJson(string tag, string url, string digest)
+    {
+        return "{\"tag_name\":\"" + tag + "\",\"assets\":[{\"name\":\"SHA256SUMS.txt\"},{\"name\":\"" + AppInfo.ExeName +
+            "\",\"browser_download_url\":\"" + url + "\",\"digest\":\"" + digest + "\"}]}";
+    }
+
+    static Dictionary<string, string> Read(string file)
+    {
+        using (StreamReader r = new StreamReader(file)) return Strings.Parse(r);
+    }
+
+    static string Marks(string s) { return (s.Contains("{0}") ? "0" : "") + (s.Contains("{1}") ? "1" : ""); }
+
     static int Main()
     {
         List<int> c = new List<int>();
@@ -123,6 +180,9 @@ static class EngineTests
         Check("restarted game with the same PID starts a new pause", at == 16);
 
         Check("close now skips the pause", new Engine().Tick(both, 0, true).ToClose.Count == 1);
+        Decision both2 = new Engine().Tick(both, 0, true);
+        both2.Helpers.Clear();
+        Check("list to show and list to close are separate", both2.ToClose.Count == 1);
         Check("close now does nothing while the game is starting",
             new Engine().Tick(new[] { P(1, 31, false), P(2, 150, true) }, 0, true).ToClose.Count == 0);
 
@@ -135,7 +195,16 @@ static class EngineTests
         File.WriteAllText(Path.Combine(dir, "settings.ini"), "PauseSec=-5\nGameFromMB=abc\njunk");
         r = new Settings(dir); r.Load();
         Check("broken settings are safe", r.DelaySec == 5 && r.GameMinMB == 300);
+
+        Settings n = new Settings(dir);
+        n.CountClosed(new DateTime(2026, 1, 2, 3, 4, 0)); n.CountClosed(new DateTime(2026, 1, 2, 5, 6, 0)); n.Save();
+        r = new Settings(dir); r.Load();
+        DateTime last;
+        Check("counter survives a restart", r.ClosedTotal == 2 && Settings.TryRead(r.LastClosed, out last) && last.Hour == 5);
         Directory.Delete(dir, true);
+
+        CheckLanguages();
+        CheckUpdates();
 
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
