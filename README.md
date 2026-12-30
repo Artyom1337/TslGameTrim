@@ -3,7 +3,19 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.ru.md">Русский</a>
+  <b>English</b> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="docs/readme/uk.md">Українська</a> ·
+  <a href="docs/readme/es.md">Español</a> ·
+  <a href="docs/readme/pt.md">Português (Brasil)</a> ·
+  <a href="docs/readme/de.md">Deutsch</a> ·
+  <a href="docs/readme/fr.md">Français</a> ·
+  <a href="docs/readme/pl.md">Polski</a> ·
+  <a href="docs/readme/tr.md">Türkçe</a> ·
+  <a href="docs/readme/ko.md">한국어</a> ·
+  <a href="docs/readme/zh.md">简体中文</a> ·
+  <a href="docs/readme/ja.md">日本語</a> ·
+  <a href="docs/readme/vi.md">Tiếng Việt</a>
 </p>
 
 <p align="center">
@@ -41,13 +53,13 @@ The effect depends on the PC: the program may help you, or it may change nothing
 
 ## Install
 
-**[Download TslGameTrim.exe](../../releases/latest/download/TslGameTrim.exe)** and open it. That is all: one file, nothing to unpack.
+**[Download TslGameTrim.exe](../../releases/latest/download/TslGameTrim.exe)** and open it. The program needs administrator rights and asks for them itself: press **Yes**. It is one file, nothing to unpack.
 
 Windows may ask you three questions on the way:
 
 1. **The browser** says the file is rarely downloaded. Choose **Keep**.
 2. **A blue window "Windows protected your PC"**. Press **More info**, then **Run anyway**. It appears because the program has no paid digital signature.
-3. **"Do you want to allow this app to make changes?"** Press **Yes**. You do not need to choose "Run as administrator" yourself.
+3. **"Do you want to allow this app to make changes?"** This is the request for administrator rights. Press **Yes**. If you started the file with "Run as administrator", that is fine too.
 
 Then the program greets you. Leave both switches on and press **Done**:
 
