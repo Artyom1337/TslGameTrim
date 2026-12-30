@@ -38,7 +38,7 @@ A small free Windows program for PUBG: BATTLEGROUNDS. After the game starts, a s
 - **Careful.** Never closes the game by itself, and closes nothing if there is any doubt.
 - **Launch and close buttons** for the game. Works with Steam and Epic Games.
 - **Ready-made modes** for the case when the usual settings do not suit your PC.
-- **Light.** One file of about 0.7 MB, nothing else to install. While you play it takes less than 10 MB of memory in Task Manager, checks processes once in 10 seconds and does not use the graphics card.
+- **Not in the background.** Windows starts the program together with PUBG. It closes the extra process, makes sure the game keeps running and exits a minute later. One file of about 0.7 MB, nothing else to install.
 - **Updates** with one click, only when you agree.
 - **13 languages:** English, Русский, Українська, Español, Português (Brasil), Deutsch, Français, Polski, Türkçe, 한국어, 简体中文, 日本語, Tiếng Việt.
 - **Open source.** Read the code or build the program yourself.
@@ -64,10 +64,10 @@ Windows may ask you three questions on the way:
 Then the program greets you. Leave both switches on and press **Done**:
 
 <p align="center">
-  <img src="docs/welcome-en.png" width="820" alt="First start: start with Windows and create a desktop shortcut">
+  <img src="docs/welcome-en.png" width="820" alt="First start: start together with PUBG and create a desktop shortcut">
 </p>
 
-Now just play. You can close the window: the program waits next to the clock. The downloaded file is no longer needed. Requires Windows 10 or 11.
+Now just play. You can close the window: the program starts by itself with the game and exits when it is done. The downloaded file is no longer needed. Requires Windows 10 or 11.
 
 ### If something goes wrong
 
@@ -134,8 +134,11 @@ No. The extra process may exit by itself or not appear at all. A single process 
 **Does the game folder matter?**
 No. The process is found by name, on any drive.
 
+**How does it start with the game if it is not running?**
+When PUBG starts, its anti-cheat registers its drivers, and Windows writes that to the System log. A task in Task Scheduler reacts to this record and starts TslGameTrim. The BattlEye driver is also used by some other games: with them the program starts, does not find PUBG and exits after 3 minutes. If you turn autostart off, the program stays next to the clock instead.
+
 **Why does it need administrator rights?**
-To close the process reliably and to start with Windows without asking you every time. The game itself is launched without them.
+To close the process reliably and to start with the game without asking you every time. The game itself is launched without them.
 
 ## Remove
 

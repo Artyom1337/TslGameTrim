@@ -44,7 +44,7 @@ Ouvrez le fichier et cliquez sur **Oui** quand Windows demande les droits d'admi
 3. Droits d'administrateur : cliquez sur **Oui**.
 4. Dans le programme, cliquez sur **Terminé** et jouez.
 
-Vous pouvez fermer cette fenêtre. Le programme reste près de l'horloge et continue de fonctionner.
+Vous pouvez fermer cette fenêtre. Le programme démarre seul avec le jeu et se ferme quand il a terminé.
 
 ## Comment ça marche
 

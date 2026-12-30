@@ -26,6 +26,8 @@ namespace TslGameTrim
         public string LastCheck = "";
         public string SkipVersion = "";     // the user does not want this one
 
+        public bool Paused;
+        public bool Crashed;                // the last game exited right after the cleanup
         public bool Welcomed;               // the first-start window has been answered
 
         /// <summary>Ready-made settings: pause, size of the game, size of the extra process.</summary>
@@ -67,6 +69,8 @@ namespace TslGameTrim
                     case "updatedays": UpdateDays = Number(v, UpdateDays, AtStart, 365); break;
                     case "lastcheck": LastCheck = v; break;
                     case "skipversion": SkipVersion = v; break;
+                    case "paused": Paused = v == "1"; break;
+                    case "crashed": Crashed = v == "1"; break;
                     case "welcomed": Welcomed = v == "1"; break;
                 }
             }
@@ -88,6 +92,8 @@ namespace TslGameTrim
                 "UpdateDays=" + UpdateDays,
                 "LastCheck=" + LastCheck,
                 "SkipVersion=" + SkipVersion,
+                "Paused=" + (Paused ? 1 : 0),
+                "Crashed=" + (Crashed ? 1 : 0),
                 "Welcomed=" + (Welcomed ? 1 : 0)
             });
         }

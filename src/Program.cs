@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("TslGameTrim")]
 [assembly: AssemblyProduct("TslGameTrim")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace TslGameTrim
 {
@@ -47,24 +47,44 @@ namespace TslGameTrim
             using (Mutex mutex = new Mutex(false, Prefix + "Running"))
             using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, Prefix + "Show"))
             using (EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Prefix + "Quit"))
+            using (EventWaitHandle expect = new EventWaitHandle(false, EventResetMode.AutoReset, Prefix + "Expect"))
             {
                 bool updated = Array.IndexOf(args, "--updated") >= 0;
-                bool owned = Acquire(mutex, updated ? 15000 : 0);    // the old version is still closing
+                bool byGame = Array.IndexOf(args, Installer.GameArgument) >= 0;     // Windows saw the game starting
+                // If the program is already running, it only needs to know. Wait a little: it may be closing right now.
+                if (byGame) expect.Set();
+                bool owned = Acquire(mutex, updated ? 15000 : byGame ? 5000 : 0);    // the old version is still closing
                 try
                 {
 #if !DEV
-                    if (Installer.InstalledCopyDiffers() && MessageBox.Show(Strings.T("updateask"), "TslGameTrim",
+                    if (!byGame && Installer.InstalledCopyDiffers() && MessageBox.Show(Strings.T("updateask"), "TslGameTrim",
                             MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     {
                         if (!owned) { quit.Set(); owned = Acquire(mutex, 10000); }
                         if (owned) Installer.CopyToProgramFiles();
                     }
 #endif
-                    if (!owned) { show.Set(); return; }
+                    if (!owned)
+                    {
+                        if (byGame) return;
+                        show.Set();
+                        owned = Acquire(mutex, 2000);
+                        if (!owned) return;
+                    }
+                    show.Reset();
                     quit.Reset();
+                    expect.Reset();
 
-                    bool trayOnly = Array.IndexOf(args, "--tray") >= 0;
-                    Application.Run(new TrayApp(settings, new Processes(game), show, quit, !trayOnly, updated));
+                    bool automatic = byGame;
+#if !DEV
+                    if (!Installer.InstalledCopyDiffers()) UpgradeTask(settings);
+                    automatic |= Installer.StartsWithGame;
+#endif
+                    bool openWindow = !byGame && Array.IndexOf(args, "--tray") < 0;     // --tray: autostart of version 0.1
+                    TrayApp app = new TrayApp(settings, new Processes(game), automatic, openWindow, updated);
+                    app.Listen(show, quit, expect);
+                    if (byGame) app.ExpectGame();
+                    Application.Run(app);
                 }
                 catch (Exception e)
                 {
@@ -74,6 +94,14 @@ namespace TslGameTrim
                 finally { if (owned) mutex.ReleaseMutex(); }
             }
         }
+
+#if !DEV
+        private static void UpgradeTask(Settings settings)
+        {
+            try { Installer.UpgradeTask(); }
+            catch (Exception e) { settings.WriteLog("Autostart: " + e.Message); }
+        }
+#endif
 
         private static bool Acquire(Mutex m, int ms)
         {
@@ -97,19 +125,22 @@ namespace TslGameTrim
         private MainWindow window;
         private Phase lastPhase = Phase.NoGame;
         private int lastCount;
-        private bool paused, closedInThisGame, dispatcherHooked;
+        private readonly BackgroundRun run = new BackgroundRun();
+        private bool automatic;             // Windows starts the program together with the game: no need to stay
+        private bool finished;
+        private bool closedInThisGame, dispatcherHooked;
         private ViewState view = new ViewState();
         private ProcInfo stopping;          // the user asked to close this game
         private double stopAt;
         private int stoppedPid;
-        private bool crashed;               // the game exited right after the cleanup
         private double closedAt;
         private Release update;             // a newer version, if there is one
         private bool checking, checkedSinceStart;
         private double nextCheckAt = 20;    // seconds since start: let the network connect after the logon
 
-        public TrayApp(Settings s, Processes p, EventWaitHandle showEvent, EventWaitHandle quitEvent, bool openWindow, bool updated)
+        public TrayApp(Settings s, Processes p, bool automatic, bool openWindow, bool updated)
         {
+            this.automatic = automatic;
             settings = s;
             processes = p;
             Shell.AllowTaskbarCreated();
@@ -118,24 +149,41 @@ namespace TslGameTrim
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenWindow(); };
             tray.BalloonTipClicked += delegate { OpenWindow(); };
             BuildMenu();
-            tray.Visible = true;
+            tray.Visible = !automatic;
             ApplySettings();
             settings.WriteLog("Started, version " + AppInfo.Version);
 
             // A failed click must not stop the program from watching the game.
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Failed(e.Exception); };
 
-            // Signals from a second launch of the program.
-            SynchronizationContext ui = new WindowsFormsSynchronizationContext();
-            OnSignal(showEvent, ui, OpenWindow);
-            OnSignal(quitEvent, ui, ExitThread);
-
-            timer.Tick += delegate { Tick(false); };
+            timer.Tick += delegate
+            {
+                Tick(false);
+                if (automatic && finished && window == null && stopping == null) Leave();
+            };
             timer.Interval = ActiveMs;
             timer.Start();
             Tick(false);
             if (openWindow) OpenWindow();
             if (updated) Tell(Strings.T("update.done", AppInfo.Version));
+        }
+
+        /// <summary>Signals from a second launch of the program.</summary>
+        public void Listen(WaitHandle show, WaitHandle quit, WaitHandle expect)
+        {
+            SynchronizationContext ui = new WindowsFormsSynchronizationContext();
+            OnSignal(show, ui, OpenWindow);
+            OnSignal(quit, ui, ExitThread);
+            OnSignal(expect, ui, ExpectGame);
+        }
+
+        /// <summary>The game is starting: stay until its extra process has been dealt with.</summary>
+        public void ExpectGame() { run.Expect(clock.Elapsed.TotalSeconds); }
+
+        private void Leave()
+        {
+            settings.WriteLog("Nothing left to do, exiting");
+            ExitThread();
         }
 
         private static void OnSignal(WaitHandle signal, SynchronizationContext ui, Action action)
@@ -173,7 +221,8 @@ namespace TslGameTrim
 
         private void TogglePause()
         {
-            paused = !paused;
+            settings.Paused = !settings.Paused;
+            SaveSettings();
             Tick(false);
         }
 
@@ -185,7 +234,7 @@ namespace TslGameTrim
             Decision d = engine.Tick(procs, now, force);
             if (d.GameExitedAfterClose && stoppedPid == 0) GameExited();
             if (d.Main != null && d.Main.Pid != stoppedPid) stoppedPid = 0;
-            if (crashed && closedInThisGame && now - closedAt > Engine.CrashWindowSec) crashed = false;
+            if (settings.Crashed && closedInThisGame && now - closedAt > Engine.CrashWindowSec) SetCrashed(false);
             ContinueStopping(d, now);
             if (d.Main == null) closedInThisGame = false;
             if (d.Phase != lastPhase || procs.Count != lastCount)
@@ -196,25 +245,26 @@ namespace TslGameTrim
                 lastCount = procs.Count;
                 lastPhase = d.Phase;
             }
-            if (d.ToClose.Count > 0 && (force || !paused)) CloseHelpers(d, now);
+            if (d.ToClose.Count > 0 && (force || !settings.Paused)) CloseHelpers(d, now);
             else if (force) Tell(Strings.T("nothing"));
 
             view = new ViewState();
             view.Phase = d.Phase;
             view.SecondsLeft = d.SecondsLeft;
-            view.Paused = paused;
+            view.Paused = settings.Paused;
             view.ClosedInThisGame = closedInThisGame;
-            view.Crashed = crashed;
+            view.Crashed = settings.Crashed;
             view.Main = d.Main;
             view.Helpers = d.Helpers;
             ShowState();
+            finished = run.IsDone(d, closedInThisGame ? closedAt : double.NaN, settings.Paused, now);
             bool active = d.Phase == Phase.Loading || d.Phase == Phase.Waiting || window != null;
             // The game is running and the work is done: look rarely, leave the processor to the game.
             bool calm = (d.Phase == Phase.Watching || d.Phase == Phase.Stopped) && now - closedAt > Engine.CrashWindowSec;
             timer.Interval = active ? ActiveMs : calm ? CalmMs : IdleMs;
 
             // Never in the middle of a game.
-            if (d.Phase == Phase.NoGame && now >= nextCheckAt)
+            if (d.Phase == Phase.NoGame && now >= nextCheckAt && (window != null || !automatic))
             {
                 nextCheckAt = now + 1800;
                 Updater.CleanUp();
@@ -285,6 +335,7 @@ namespace TslGameTrim
             string address = GameLauncher.FindGame();
             if (address == null) { Tell(Strings.T("launch.notfound")); return; }
             settings.WriteLog("Launching the game");
+            ExpectGame();
             Shell.Open(address);
             Tell(Strings.T("launch.started"));
         }
@@ -335,13 +386,20 @@ namespace TslGameTrim
         private void GameExited()
         {
             settings.WriteLog("The game exited within " + Engine.CrashWindowSec + " s after the cleanup");
-            crashed = true;
+            SetCrashed(true);
             if (!settings.IncreaseDelay()) return;
             engine.DelaySec = settings.DelaySec;
             settings.WriteLog("Pause increased to " + settings.DelaySec + " s");
             SaveSettings();
             if (window != null) window.ShowDelay();
             Balloon(Strings.T("longer", settings.DelaySec));
+        }
+
+        // Saved, because the program may be gone by the time the user opens its window.
+        private void SetCrashed(bool value)
+        {
+            settings.Crashed = value;
+            SaveSettings();
         }
 
         private void Failed(Exception e)
@@ -358,9 +416,9 @@ namespace TslGameTrim
 
         private void ShowState()
         {
-            string text = Strings.T("tray." + (paused ? "paused" : view.Phase.ToString().ToLowerInvariant()), view.SecondsLeft);
+            string text = Strings.T("tray." + (settings.Paused ? "paused" : view.Phase.ToString().ToLowerInvariant()), view.SecondsLeft);
             if (statusItem.Text != text) statusItem.Text = text;
-            pauseItem.Checked = paused;
+            pauseItem.Checked = settings.Paused;
             string tip = "TslGameTrim: " + text;
             if (tip.Length > 63) tip = tip.Substring(0, 63);    // Windows Forms limit
             if (tray.Text != tip) tray.Text = tip;
@@ -369,13 +427,19 @@ namespace TslGameTrim
 
         private void Balloon(string text)
         {
-            if (settings.Notify) tray.ShowBalloonTip(4000, "TslGameTrim", text, ToolTipIcon.None);
+            if (settings.Notify) ShowBalloon(text);
         }
 
         // The answer to a click: in the window if it is open, otherwise next to the clock.
         private void Tell(string text)
         {
-            if (window != null) window.ShowMessage(text); else tray.ShowBalloonTip(4000, "TslGameTrim", text, ToolTipIcon.None);
+            if (window != null) window.ShowMessage(text); else ShowBalloon(text);
+        }
+
+        private void ShowBalloon(string text)
+        {
+            tray.Visible = true;    // Windows shows no message without an icon
+            tray.ShowBalloonTip(4000, "TslGameTrim", text, ToolTipIcon.None);
         }
 
         private void OpenWindow()
@@ -389,11 +453,13 @@ namespace TslGameTrim
                 System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException +=
                     delegate(object o, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) { e.Handled = true; Failed(e.Exception); };
             }
+            nextCheckAt = Math.Min(nextCheckAt, clock.Elapsed.TotalSeconds + 2);
             window = new MainWindow(settings, Installer.AutostartEnabled);
+            window.AutostartChanged += delegate(bool on) { automatic = on; tray.Visible = !on; };
             window.SettingsChanged += delegate { ApplySettings(); BuildMenu(); ShowState(); };
             window.CloseNowClicked += delegate { Tick(true); };
             window.StopGameConfirmed += delegate { StopGame(); };
-            window.CrashAnswered += delegate { crashed = false; };
+            window.CrashAnswered += delegate { SetCrashed(false); };
             window.LaunchClicked += delegate { LaunchGame(); };
             window.CheckUpdateClicked += delegate { CheckForUpdate(true); };
             window.InstallUpdateClicked += delegate { InstallUpdate(); };

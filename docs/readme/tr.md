@@ -44,7 +44,7 @@ Dosyayı açın ve Windows yönetici izni istediğinde **Evet** düğmesine bas�
 3. Yönetici izni: **Evet** düğmesine basın.
 4. Program penceresinde **Tamam** düğmesine basın ve oynayın.
 
-Bu pencereyi kapatabilirsiniz. Program saatin yanında kalır ve çalışmayı sürdürür.
+Bu pencereyi kapatabilirsiniz. Program oyunla birlikte kendiliğinden başlar ve işi bitince kapanır.
 
 ## Nasıl çalışır
 

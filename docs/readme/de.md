@@ -44,7 +44,7 @@ Das hängt vom PC ab. Vergleiche das Spiel mit aktivem und mit pausiertem Progra
 3. Frage nach Administratorrechten: Klicke auf **Ja**.
 4. Klicke im Programm auf **Fertig** und spiel einfach.
 
-Du kannst das Fenster schließen. Das Programm bleibt neben der Uhr und arbeitet weiter.
+Du kannst das Fenster schließen. Das Programm startet von selbst mit dem Spiel und beendet sich, wenn es fertig ist.
 
 ## So funktioniert es
 

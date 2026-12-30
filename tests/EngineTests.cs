@@ -54,6 +54,50 @@ static class EngineTests
         }
     }
 
+    static Decision At(Phase phase)
+    {
+        Decision d = new Decision();
+        d.Phase = phase;
+        if (phase != Phase.NoGame && phase != Phase.Loading) d.Main = P(2, 3000, true);
+        return d;
+    }
+
+    static void CheckBackgroundRun()
+    {
+        const double none = double.NaN;
+        BackgroundRun b = new BackgroundRun();
+        Check("nothing to wait for without a game", b.IsDone(At(Phase.NoGame), none, false, 0));
+        b.Expect(0);
+        Check("waits for the game to appear", !b.IsDone(At(Phase.NoGame), none, false, 179) && b.IsDone(At(Phase.NoGame), none, false, 180));
+        Check("a new launch prolongs the wait", !Expecting(b, 200).IsDone(At(Phase.NoGame), none, false, 379));
+
+        b = new BackgroundRun();
+        Check("stays while the game loads", !b.IsDone(At(Phase.Loading), none, false, 0) && !b.IsDone(At(Phase.Loading), none, false, 899));
+        Check("does not wait for loading forever", b.IsDone(At(Phase.Loading), none, false, 900));
+        Check("stays while the pause is running", !b.IsDone(At(Phase.Waiting), none, false, 5000));
+
+        b = new BackgroundRun();
+        Check("stays for a minute after closing", !b.IsDone(At(Phase.Watching), 10, false, 10) && !b.IsDone(At(Phase.Watching), 10, false, 70)
+            && b.IsDone(At(Phase.Watching), 10, false, 71));
+        b = new BackgroundRun();
+        Check("gives a late extra process 3 minutes", !b.IsDone(At(Phase.Watching), none, false, 100) && !b.IsDone(At(Phase.Watching), none, false, 279)
+            && b.IsDone(At(Phase.Watching), none, false, 280));
+        Check("leaves after the attempt limit", b.IsDone(At(Phase.Stopped), none, false, 281) && !b.IsDone(At(Phase.Stopped), 250, false, 281));
+        Check("leaves when paused", b.IsDone(At(Phase.Waiting), none, true, 282));
+    }
+
+    static BackgroundRun Expecting(BackgroundRun b, double now) { b.Expect(now); return b; }
+
+    static void CheckTask()
+    {
+        System.Xml.XmlDocument x = new System.Xml.XmlDocument(), q = new System.Xml.XmlDocument();
+        x.LoadXml(Installer.TaskXml("PC\\A & B", @"C:\Program Files\R&D\a.exe"));
+        q.LoadXml(x.GetElementsByTagName("Subscription")[0].InnerText);
+        Check("task starts with the game", q.DocumentElement.Name == "QueryList" && x.GetElementsByTagName("LogonTrigger").Count == 0
+            && x.GetElementsByTagName("Command")[0].InnerText == @"C:\Program Files\R&D\a.exe"
+            && x.GetElementsByTagName("Arguments")[0].InnerText == Installer.GameArgument);
+    }
+
     static void CheckUpdates()
     {
         string hash = new string('a', 64);
@@ -201,6 +245,11 @@ static class EngineTests
         r = new Settings(dir); r.Load();
         Check("broken settings are safe", r.DelaySec == 5 && r.GameMinMB == 300);
 
+        Settings p = new Settings(dir);
+        p.Paused = true; p.Crashed = true; p.Save();
+        r = new Settings(dir); r.Load();
+        Check("pause and crash are remembered", r.Paused && r.Crashed && !new Settings(dir).Paused);
+
         Settings n = new Settings(dir);
         n.CountClosed(new DateTime(2026, 1, 2, 3, 4, 0)); n.CountClosed(new DateTime(2026, 1, 2, 5, 6, 0)); n.Save();
         r = new Settings(dir); r.Load();
@@ -208,6 +257,8 @@ static class EngineTests
         Check("counter survives a restart", r.ClosedTotal == 2 && Settings.TryRead(r.LastClosed, out last) && last.Hour == 5);
         Directory.Delete(dir, true);
 
+        CheckBackgroundRun();
+        CheckTask();
         CheckLanguages();
         Check("donation currency follows the language", AppInfo.DonateUrl("ru").EndsWith("?currency=RUB") && AppInfo.DonateUrl("de").EndsWith("=EUR")
             && AppInfo.DonateUrl("fr").EndsWith("=EUR") && AppInfo.DonateUrl("en").EndsWith("=USD") && AppInfo.DonateUrl("ko").EndsWith("=USD"));

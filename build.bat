@@ -21,7 +21,7 @@ set "WPF=/lib:%NET%\WPF /r:PresentationFramework.dll /r:PresentationCore.dll /r:
 set "APP=/nologo /codepage:65001 /optimize+ /target:winexe /platform:anycpu %WPF% /win32icon:assets\icon.ico /resource:assets\icon.ico,icon.ico /resource:assets\logo.png,logo.png /resource:assets\scene.jpg,scene.jpg /resource:src\ui\MainWindow.xaml,MainWindow.xaml%LANGS%%FLAGS%%CATS%"
 
 if /i "%~1"=="test" (
-    "%CSC%" /nologo /codepage:65001 /out:build\tests.exe%LANGS% tests\EngineTests.cs src\Engine.cs src\Settings.cs src\Strings.cs src\AppInfo.cs src\Updater.cs src\GameLauncher.cs src\Installer.cs || exit /b 1
+    "%CSC%" /nologo /codepage:65001 /out:build\tests.exe%LANGS% tests\EngineTests.cs src\Engine.cs src\BackgroundRun.cs src\Settings.cs src\Strings.cs src\AppInfo.cs src\Updater.cs src\GameLauncher.cs src\Installer.cs || exit /b 1
     build\tests.exe
     exit /b
 )

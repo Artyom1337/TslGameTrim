@@ -44,7 +44,7 @@ Abra o arquivo e clique em **Sim** quando o Windows pedir permissão de administ
 3. Permissão de administrador: clique em **Sim**.
 4. Na janela do programa, clique em **Pronto** e jogue.
 
-Você pode fechar esta janela. O programa fica ao lado do relógio e continua funcionando.
+Você pode fechar esta janela. O programa abre sozinho com o jogo e se fecha quando termina.
 
 ## Como funciona
 

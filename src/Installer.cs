@@ -10,13 +10,26 @@ using System.Text;
 namespace TslGameTrim
 {
     /// <summary>
-    /// Autostart through Task Scheduler. The exe is copied to Program Files first:
+    /// Autostart through Task Scheduler. Nothing waits in the background: when PUBG starts,
+    /// its anti-cheat drivers are registered, Windows writes that to the System log, and the
+    /// scheduler starts this program about 10 seconds before TslGame.exe appears. The exe is copied to Program Files first:
     /// something that starts with administrator rights must not sit in a folder
     /// where any program can replace it.
     /// </summary>
     public static class Installer
     {
         private const string TaskName = "TslGameTrim App";
+        public const string GameArgument = "--game";
+
+        /// <summary>
+        /// Event 7045, "a service was installed". The first driver belongs to PUBG. The second one, BattlEye,
+        /// is used by other games too; it is here in case PUBG renames its own.
+        /// </summary>
+        public const string LaunchQuery =
+            "<QueryList><Query Id=\"0\" Path=\"System\"><Select Path=\"System\">" +
+            "*[System[Provider[@Name='Service Control Manager'] and (EventID=7045)]] and " +
+            "*[EventData[Data[@Name='ServiceName']='navagio' or Data[@Name='ServiceName']='BEDaisy']]" +
+            "</Select></Query></QueryList>";
         private static readonly string InstallDir =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TslGameTrim");
         public static readonly string InstalledExe = Path.Combine(InstallDir, "TslGameTrim.exe");
@@ -44,31 +57,54 @@ namespace TslGameTrim
 
         public static bool AutostartEnabled
         {
-            get { string ignored; return Schtasks("/Query /TN \"" + TaskName + "\"", out ignored) == 0; }
+            get { string output, error; return Schtasks("/Query /TN \"" + TaskName + "\"", out output, out error) == 0; }
+        }
+
+        /// <summary>False also for the task of version 0.1, which started with Windows.</summary>
+        public static bool StartsWithGame
+        {
+            get
+            {
+                string output, error;
+                return Schtasks("/Query /XML /TN \"" + TaskName + "\"", out output, out error) == 0 && output.Contains("<EventTrigger>");
+            }
+        }
+
+        /// <summary>Replaces the task of version 0.1, if there is one.</summary>
+        public static void UpgradeTask()
+        {
+            if (AutostartEnabled && !StartsWithGame) EnableAutostart();
+        }
+
+        public static string TaskXml(string userName, string exe)
+        {
+            string user = SecurityElement.Escape(userName);
+            return
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+                "<Triggers><EventTrigger><Enabled>true</Enabled><Subscription>" + SecurityElement.Escape(LaunchQuery) +
+                "</Subscription></EventTrigger></Triggers>" +
+                "<Principals><Principal id=\"Author\"><UserId>" + user + "</UserId>" +
+                "<LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+                // Parallel: a second start only tells the first one that a new game is coming.
+                "<Settings><MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>" +
+                "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
+                "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>" +
+                "<Actions Context=\"Author\"><Exec><Command>" + SecurityElement.Escape(exe) + "</Command>" +
+                "<Arguments>" + GameArgument + "</Arguments></Exec></Actions></Task>";
         }
 
         public static void EnableAutostart()
         {
             CopyToProgramFiles();
-            string user = SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
-            string xml =
-                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
-                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
-                "<Triggers><LogonTrigger><UserId>" + user + "</UserId></LogonTrigger></Triggers>" +
-                "<Principals><Principal id=\"Author\"><UserId>" + user + "</UserId>" +
-                "<LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
-                "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" +
-                "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
-                "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
-                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>" +
-                "<Actions Context=\"Author\"><Exec><Command>" + SecurityElement.Escape(InstalledExe) + "</Command>" +
-                "<Arguments>--tray</Arguments></Exec></Actions></Task>";
+            string xml = TaskXml(WindowsIdentity.GetCurrent().Name, InstalledExe);
             string file = Path.Combine(InstallDir, "task.xml");
             File.WriteAllText(file, xml, Encoding.Unicode);
             try
             {
-                string error;
-                if (Schtasks("/Create /F /TN \"" + TaskName + "\" /XML \"" + file + "\"", out error) != 0)
+                string output, error;
+                if (Schtasks("/Create /F /TN \"" + TaskName + "\" /XML \"" + file + "\"", out output, out error) != 0)
                     throw new InvalidOperationException(error.Trim());
             }
             finally { File.Delete(file); }
@@ -76,8 +112,8 @@ namespace TslGameTrim
 
         public static void DisableAutostart()
         {
-            string error;
-            if (AutostartEnabled && Schtasks("/Delete /F /TN \"" + TaskName + "\"", out error) != 0)
+            string output, error;
+            if (AutostartEnabled && Schtasks("/Delete /F /TN \"" + TaskName + "\"", out output, out error) != 0)
                 throw new InvalidOperationException(error.Trim());
         }
 
@@ -125,15 +161,17 @@ namespace TslGameTrim
 
         private static string SystemFile(string name) { return Path.Combine(Environment.SystemDirectory, name); }
 
-        private static int Schtasks(string args, out string error)
+        private static int Schtasks(string args, out string output, out string error)
         {
             ProcessStartInfo i = new ProcessStartInfo(SystemFile("schtasks.exe"), args);
             i.UseShellExecute = false;
             i.CreateNoWindow = true;
+            i.RedirectStandardOutput = true;
             i.RedirectStandardError = true;
             i.StandardErrorEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
             using (Process p = Process.Start(i))
             {
+                output = p.StandardOutput.ReadToEnd();
                 error = p.StandardError.ReadToEnd();
                 p.WaitForExit();
                 return p.ExitCode;

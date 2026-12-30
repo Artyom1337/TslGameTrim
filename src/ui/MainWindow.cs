@@ -40,6 +40,7 @@ namespace TslGameTrim
         private readonly Dictionary<string, ImageSource> flags = new Dictionary<string, ImageSource>();
 
         public event Action SettingsChanged;
+        public event Action<bool> AutostartChanged;
         public event Action CloseNowClicked;
         public event Action LaunchClicked;
         public event Action StopGameConfirmed;
@@ -373,6 +374,7 @@ namespace TslGameTrim
             Toggle("Autostart").IsChecked = on;
             filling = false;
             ShowAutostartHint();
+            if (AutostartChanged != null) AutostartChanged(on);
         }
 
         private void SetShortcut(bool on)
@@ -394,7 +396,9 @@ namespace TslGameTrim
 
         private void ShowAutostartHint()
         {
-            Find<Border>("AutostartHint").Visibility = Toggle("Autostart").IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+            bool on = Toggle("Autostart").IsChecked == true;
+            Show("AutostartHint", !on);
+            SetText("CloseHint", Strings.T(on ? "home.auto" : "home.tray"));
         }
 
         private void Save()

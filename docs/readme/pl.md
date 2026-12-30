@@ -44,7 +44,7 @@ Otwórz plik i kliknij **Tak**, gdy Windows zapyta o uprawnienia administratora.
 3. Pytanie o uprawnienia administratora: kliknij **Tak**.
 4. W oknie programu kliknij **Gotowe** i po prostu graj.
 
-Możesz zamknąć to okno. Program zostanie obok zegara i będzie działać dalej.
+Możesz zamknąć to okno. Program sam uruchomi się razem z grą i zamknie się, gdy skończy.
 
 ## Jak to działa
 

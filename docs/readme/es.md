@@ -44,7 +44,7 @@ Abre el archivo y pulsa **Sí** cuando Windows pida permisos de administrador. E
 3. Permisos de administrador: pulsa **Sí**.
 4. En la ventana del programa pulsa **Listo** y juega.
 
-Puedes cerrar esta ventana. El programa se queda junto al reloj y sigue funcionando.
+Puedes cerrar esta ventana. El programa se inicia solo con el juego y se cierra al terminar.
 
 ## Cómo funciona
 

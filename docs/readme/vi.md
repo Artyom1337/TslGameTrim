@@ -44,7 +44,7 @@ Mở tệp và nhấn **Có** khi Windows hỏi quyền quản trị viên. Ch�
 3. Hỏi quyền quản trị viên: nhấn **Có**.
 4. Trong cửa sổ chương trình, nhấn **Xong** rồi cứ chơi.
 
-Bạn có thể đóng cửa sổ này. Chương trình vẫn ở cạnh đồng hồ và tiếp tục hoạt động.
+Bạn có thể đóng cửa sổ này. Chương trình tự chạy cùng trò chơi và tự thoát khi xong việc.
 
 ## Cách hoạt động
 
