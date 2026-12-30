@@ -10,6 +10,7 @@ namespace TslGameTrim
     /// <summary>
     /// Interface texts from src\lang. To add a language, copy en.txt to a file named
     /// after its two-letter code and translate the values; the build picks it up.
+    /// The flag is assets\flags\<code>.png, 72x48.
     /// </summary>
     public static class Strings
     {
@@ -23,9 +24,18 @@ namespace TslGameTrim
 
         public static void Use(string code)
         {
-            if (code == "auto") code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            CurrentCode = Languages.Contains(code) ? code : "en";
+            CurrentCode = code == "auto" ? WindowsCode : Languages.Contains(code) ? code : "en";
             current = LoadResource(CurrentCode);
+        }
+
+        /// <summary>The language of Windows, or English if there is no translation for it.</summary>
+        public static string WindowsCode
+        {
+            get
+            {
+                string code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                return Languages.Contains(code) ? code : "en";
+            }
         }
 
         public static IEnumerable<string> Keys { get { return English.Keys; } }

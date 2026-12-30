@@ -204,6 +204,9 @@ static class EngineTests
         Directory.Delete(dir, true);
 
         CheckLanguages();
+        Check("donation currency follows the language", AppInfo.DonateUrl("ru").EndsWith("?currency=RUB") && AppInfo.DonateUrl("de").EndsWith("=EUR")
+            && AppInfo.DonateUrl("fr").EndsWith("=EUR") && AppInfo.DonateUrl("en").EndsWith("=USD") && AppInfo.DonateUrl("ko").EndsWith("=USD"));
+        foreach (string code in Strings.Languages) Check("flag for " + code, File.Exists(@"assets\flags\" + code + ".png"));
         CheckUpdates();
 
         Console.WriteLine(passed + " passed, " + failed + " failed");

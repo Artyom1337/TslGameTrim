@@ -25,8 +25,9 @@ A small free Windows program for PUBG: BATTLEGROUNDS. After the game starts, a s
 - **Works by itself.** Finds the extra process and closes it about 10 seconds after launch. No more Task Manager.
 - **Careful.** Never closes the game itself, and closes nothing if there is any doubt.
 - **Launch button** for PUBG from Steam or Epic Games.
-- **Light.** One file of about half a megabyte, nothing else to install. Next to the clock it takes about 30 MB of memory and almost no CPU.
+- **Light.** One file of about 0.6 MB, nothing else to install. Next to the clock it takes about 30 MB of memory and almost no CPU.
 - **Updates** with one click, only when you agree.
+- **13 languages:** English, Русский, Українська, Español, Português (Brasil), Deutsch, Français, Polski, Türkçe, 한국어, 简体中文, 日本語, Tiếng Việt.
 - **Open source.** Read the code or build the program yourself.
 
 ## Before you use it
@@ -76,7 +77,7 @@ If there is only one `TslGame.exe`, nothing is closed.
 | The extra process is smaller than | 50 MB | Increase it if the extra process is larger on your PC |
 | Check for new versions | At startup | Once a week, once a month or never |
 
-There are also autostart, a desktop shortcut, notifications, the language and the window scale. Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim\`.
+There are also autostart, a desktop shortcut, notifications and the window scale. The language is chosen at the top of the window. Settings and the log are stored in `%LOCALAPPDATA%\TslGameTrim\`.
 
 **Network.** The program connects only to GitHub: to find out the latest version and to download it when you press **Update**. It collects nothing about you. You can turn the check off.
 
@@ -120,7 +121,7 @@ build.bat dev     :: test build without admin rights and a stand-in for the game
 
 The rules are in [src/Engine.cs](src/Engine.cs), their tests in [tests/EngineTests.cs](tests/EngineTests.cs).
 
-**Translations are welcome.** Copy [src/lang/en.txt](src/lang/en.txt) to a file named after the two-letter code of your language and translate the text after `=`. The build picks it up, and `build.bat test` checks that nothing is missing.
+**Translations and corrections are welcome.** Only the Russian text was checked by a native speaker, so if something sounds wrong in your language, please fix it in [src/lang](src/lang). To add a language, copy [src/lang/en.txt](src/lang/en.txt) to a file named after the two-letter code of your language and translate the text after `=`. Put a 72x48 flag with the same name into [assets/flags](assets/flags). The build picks both up, and `build.bat test` checks that nothing is missing.
 
 Found a problem? [Open an issue](../../issues) and attach the log.
 

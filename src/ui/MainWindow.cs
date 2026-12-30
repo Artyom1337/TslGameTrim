@@ -35,6 +35,8 @@ namespace TslGameTrim
         private readonly CatAnimation cat;
         private readonly double baseWidth, baseHeight;
         private ViewState state = new ViewState();
+        private Release offered;
+        private readonly Dictionary<string, ImageSource> flags = new Dictionary<string, ImageSource>();
 
         public event Action SettingsChanged;
         public event Action CloseNowClicked;
@@ -75,6 +77,8 @@ namespace TslGameTrim
             Fill("GameMin", new[] { 200, 300, 512, 1024 }, s.GameMinMB);
             Fill("SmallMax", new[] { 40, 50, 75, 100 }, s.SmallMaxMB);
             Fill("Scale", new[] { 90, 100, 115, 130, 150 }, s.ScalePercent);
+            foreach (string code in Strings.Languages)
+                if (me.GetManifestResourceInfo("flag." + code + ".png") != null) flags[code] = LoadImage(me, "flag." + code + ".png");
             FillLanguages();
             filling = false;
 
@@ -99,7 +103,7 @@ namespace TslGameTrim
             OnClick("AutostartButton", delegate { SetAutostart(true); });
             OnClick("OpenCode", delegate { Shell.Open(AppInfo.GitHub); });
             OnClick("OpenGitHub", delegate { Shell.Open(AppInfo.GitHub); });
-            OnClick("OpenDonate", delegate { Shell.Open(AppInfo.Donate); });
+            OnClick("OpenDonate", delegate { Shell.Open(AppInfo.DonateUrl(Strings.CurrentCode)); });
             OnClick("OpenIssue", delegate { Shell.Open(AppInfo.GitHub + "/issues"); });
             OnClick("OpenLog", delegate
             {
@@ -212,6 +216,7 @@ namespace TslGameTrim
         /// <summary>Shows the offer to update, or hides it if there is none.</summary>
         public void ShowUpdate(Release r, string status)
         {
+            offered = r;
             Find<Border>("UpdateCard").Visibility = r == null ? Visibility.Collapsed : Visibility.Visible;
             if (r != null) SetText("UpdateTitle", Strings.T("update.available", r.Version));
             SetText("UpdateStatus", status == "" ? LastCheckText() : status);
@@ -245,9 +250,10 @@ namespace TslGameTrim
 
         private void ApplyLanguage()
         {
+            window.Language = XmlLanguage.GetLanguage(Strings.CurrentCode);     // the right shapes of Chinese and Japanese characters
             foreach (string key in Strings.Keys) window.Resources[key] = Strings.T(key);
             SetText("Version", Strings.T("about.version", AppInfo.Version));
-            SetText("UpdateStatus", LastCheckText());
+            ShowUpdate(offered, "");
             filling = true;
             Fill("UpdateDays", new[] { Settings.AtStart, 7, 30, 0 }, settings.UpdateDays);
             filling = false;
@@ -259,9 +265,15 @@ namespace TslGameTrim
         {
             ComboBox box = Find<ComboBox>("Language");
             box.Items.Clear();
-            box.Items.Add(new Choice(0, Strings.T("settings.auto")));
-            foreach (string code in Strings.Languages) box.Items.Add(new Choice(0, Strings.NameOf(code)));
+            box.Items.Add(new LanguageChoice(Strings.T("settings.auto") + " (" + Strings.NameOf(Strings.WindowsCode) + ")", FlagOf(Strings.WindowsCode)));
+            foreach (string code in Strings.Languages) box.Items.Add(new LanguageChoice(Strings.NameOf(code), FlagOf(code)));
             box.SelectedIndex = Strings.Languages.IndexOf(settings.Language) + 1;
+        }
+
+        private ImageSource FlagOf(string code)
+        {
+            ImageSource flag;
+            return flags.TryGetValue(code, out flag) ? flag : null;
         }
 
         private void LanguagePicked()
@@ -329,6 +341,15 @@ namespace TslGameTrim
         {
             Find<Grid>("RemoveDialog").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             Find<Button>(show ? "RemoveNo" : "RemoveButton").Focus();
+        }
+
+        /// <summary>A line of the language list; the template in MainWindow.xaml reads it.</summary>
+        public sealed class LanguageChoice
+        {
+            public string Text { get; private set; }
+            public ImageSource Flag { get; private set; }
+            public LanguageChoice(string text, ImageSource flag) { Text = text; Flag = flag; }
+            public override string ToString() { return Text; }
         }
 
         private sealed class Choice
