@@ -1,0 +1,24 @@
+name: Problem / Проблема
+description: The program does not work as expected / Программа работает не так, как ожидалось
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Что произошло?
+    validations:
+      required: true
+  - type: dropdown
+    id: processes
+    attributes:
+      label: How many TslGame.exe processes are in Task Manager? / Сколько процессов TslGame.exe в диспетчере задач?
+      options: ["1", "2", "3", "I don't know / Не знаю"]
+  - type: input
+    id: system
+    attributes:
+      label: Windows version and program version / Версия Windows и программы
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / Лог
+      description: "Tray icon menu, Open log / Меню значка в трее, Открыть лог"
+      render: text

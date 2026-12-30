@@ -1,0 +1,9 @@
+# Internal notes, not published
+/dev-notes/
+/CLAUDE.md
+/CLAUDE.local.md
+/.claude/
+
+# Build output
+/build/
+*.log
